@@ -32,7 +32,7 @@
         "Node name for S&R": "UNETLoader"
       },
       "widgets_values": [
-        "SELECT_CHROMA.safetensors",
+        "Chroma1-HD-fp8mixed.safetensors",
         "default"
       ]
     },
@@ -67,7 +67,7 @@
         "Node name for S&R": "CLIPLoader"
       },
       "widgets_values": [
-        "SELECT_T5XXL.safetensors",
+        "t5xxl_fp8_e4m3fn_scaled.safetensors",
         "chroma",
         "default"
       ]
