@@ -1,6 +1,7 @@
 extends CharacterBody3D
 var player_scale: float = 2.0
 var voxel_height: float = 0.5
+var voxel_width: float = 1.0
 var player_collision_radius: float = 0.5
 var sprite_foot_padding: float = 7.0
 var walk_frames_per_meter: float = 3.0
@@ -37,11 +38,12 @@ func initialize() -> void:
 	floor_constant_speed = true
 	floor_stop_on_slope = true
 	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = player_collision_radius * player_scale
-	capsule.height = 1.333 * player_scale
-	shape.shape = capsule
-	shape.position.y = capsule.height * 0.5
+	# Flat feet and a footprint smaller than a single voxel allow stair and bridge traversal.
+	var body_shape := BoxShape3D.new()
+	var diameter := minf(player_collision_radius * player_scale * 2.0, voxel_width * 0.7)
+	body_shape.size = Vector3(diameter, 1.333 * player_scale, diameter)
+	shape.shape = body_shape
+	shape.position.y = body_shape.size.y * 0.5
 	add_child(shape)
 	sprite = Sprite3D.new()
 	sprite.position.y = (0.6665 - sprite_foot_padding / 96.0) * player_scale
@@ -87,7 +89,7 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 	jump_held = pressed
 	if is_on_floor():
 		coyote = 0.10
-		velocity.y = 0.0
+		velocity.y = -0.5
 	else:
 		coyote = maxf(0.0,coyote-dt)
 		velocity.y -= 12.0*player_scale*dt
@@ -105,9 +107,12 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 			velocity.y = 5.6*player_scale
 			swimming = false
 			jump_buffer = 0.0
-	if is_on_floor() and not swimming and velocity.y <= 0.0 and d.length() > FACING_DEADZONE:
-		try_step(Vector3(velocity.x, 0, velocity.z) * dt, step_height(sprint))
+	var stepped := false
+	if (is_on_floor() or coyote > 0.0) and not swimming and velocity.y <= 0.0 and d.length() > FACING_DEADZONE:
+		stepped = try_step(Vector3(velocity.x, 0, velocity.z) * dt, step_height(sprint))
 	move_and_slide()
+	if stepped:
+		apply_floor_snap()
 	if swimming and is_on_floor() and position.y >= WATER_Y: swimming = false
 	current_position = position
 	if position.y < -5 or reset:
@@ -121,11 +126,13 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 	if sprite.hframes == 8:
 		var motion := get_real_velocity()
 		var planar := Vector2(motion.x,motion.z)
+		if stepped:
+			planar = Vector2(velocity.x, velocity.z)
 		var moving := planar.length() > 0.15
 		# Ignore tiny stick noise and preserve facing across animation transitions.
 		facing = resolve_facing(d, facing)
 		var idle_now := not moving and is_on_floor() and not swimming and idle_texture != null
-		var run_now := moving and sprint and not swimming and is_on_floor() and run_texture != null
+		var run_now := sprint and d.length() > FACING_DEADZONE and moving and not swimming and run_texture != null
 		if idle_now != playing_idle or run_now != playing_run:
 			playing_idle = idle_now
 			playing_run = run_now
@@ -134,7 +141,7 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 		if playing_idle:
 			elapsed = fmod(elapsed + dt * idle_fps, 8.0)
 		elif moving:
-			if is_on_floor():
+			if is_on_floor() or stepped or playing_run:
 				elapsed += dt*planar.length()*(run_frames_per_meter if playing_run else walk_frames_per_meter)/player_scale
 		else:
 			elapsed = 0.0
@@ -162,32 +169,33 @@ func animation_row() -> int:
 func step_height(sprint: bool) -> float:
 	return voxel_height * (2.0 if sprint else 1.0)
 
-func try_step(motion: Vector3, max_rise: float) -> void:
+func try_step(motion: Vector3, max_rise: float) -> bool:
 	if motion.length_squared() < 0.000001:
-		return
+		return false
 	var start := global_transform
 	var wall := KinematicCollision3D.new()
 	if not test_move(start, motion, wall):
-		return
-	if absf(wall.get_normal().y) > 0.2 or not (wall.get_collider() is StaticBody3D):
-		return
+		return false
+	if wall.get_normal().y > 0.7 or not (wall.get_collider() is StaticBody3D):
+		return false
 	# Sweep up, forward and down without moving the body until all checks pass.
-	var lift := Vector3.UP * (max_rise + 0.025)
-	if test_move(start, lift):
-		return
+	var lift := Vector3.UP * (max_rise + 0.05)
+	if test_move(start, lift, null, safe_margin, false):
+		return false
 	var raised := start.translated(lift)
-	if test_move(raised, motion):
-		return
+	if test_move(raised, motion, null, safe_margin, false):
+		return false
 	var ahead := raised.translated(motion)
 	var landing := KinematicCollision3D.new()
 	if not test_move(ahead, -lift - Vector3.UP * 0.05, landing):
-		return
+		return false
 	if landing.get_normal().y < 0.7 or not (landing.get_collider() is StaticBody3D):
-		return
+		return false
 	var destination := ahead.origin + landing.get_travel()
 	var rise := destination.y - start.origin.y
 	if rise <= 0.025 or rise > max_rise + 0.015:
-		return
+		return false
 	# Apply only vertical correction; move_and_slide handles horizontal motion once.
 	global_position.y += rise + 0.005
-	velocity.y = -0.1
+	velocity.y = -0.5
+	return true

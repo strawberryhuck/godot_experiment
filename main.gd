@@ -281,6 +281,7 @@ func spawn_actor(label: String, at: Vector3, brain: RefCounted) -> Actor:
 	actor.name = label
 	actor.player_scale = player_scale
 	actor.voxel_height = cell_size * height_ratio
+	actor.voxel_width = cell_size
 	actor.player_collision_radius = player_collision_radius
 	actor.sprite_foot_padding = sprite_foot_padding
 	actor.walk_frames_per_meter = walk_frames_per_meter

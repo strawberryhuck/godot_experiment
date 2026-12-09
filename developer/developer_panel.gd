@@ -24,4 +24,4 @@ func _input(event: InputEvent) -> void:
 func _process(_dt: float) -> void:
 	if not is_instance_valid(panel) or not panel.visible or actors.is_empty(): return
 	var actor = actors[selector.selected]
-	details.text = "%s\nPosition: %s\nAttributes: %s\nSkills: %s\nFacing: %s | %s row %d" % [actor.activity, actor.position, actor.attributes, actor.skills, ["S","SW","W","NW","N","NE","E","SE"][actor.facing], "Idle" if actor.playing_idle else ("Run" if actor.playing_run else "Walk"), actor.animation_row()]
+	details.text = "%s\nPosition: %s\nAttributes: %s\nSkills: %s\nFacing: %s | %s row %d\nGrounded: %s | Run atlas: %s" % [actor.activity, actor.position, actor.attributes, actor.skills, ["S","SW","W","NW","N","NE","E","SE"][actor.facing], "Idle" if actor.playing_idle else ("Run" if actor.playing_run else "Walk"), actor.animation_row(), actor.is_on_floor(), actor.run_texture != null]
