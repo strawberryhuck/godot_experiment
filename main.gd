@@ -16,10 +16,11 @@ const PlayerAnimation = preload("res://scripts/player_animation.gd")
 var player := Controller.new()
 var animation := PlayerAnimation.new()
 @export var movement_test := false
-@export var migrate_legacy_bridges := true
+@export var migrate_legacy_bridges := false
 const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vector2(0,-1), Vector2(1,-1), Vector2(1,0), Vector2(1,1)]
 @export_file("*.png") var map_path := "res://maps/world.png"
-@export_range(0.75, 2.5, 0.05) var camera_zoom := 1.5
+@export var use_archipelago := true
+@export_range(0.75, 2.5, 0.05) var camera_zoom := 1.2
 @export var follow_rate := 7.0
 const TILE := 32
 const PALETTE := {"52785c":[0], "88aa79":[0,64], "d0c49a":[0,64,128], "b58b58":[0], "c69a60":[64], "d9a76a":[128], "edbd85":[192], "709c9b":[64], "ffffff":[0]}
@@ -31,10 +32,13 @@ var camera := Vector2.ZERO
 var wave_time := 0.0
 const CHUNK := 16
 var terrain_chunks: Array = []
+var occlusion_tiles: Dictionary = {}
 
 func _ready() -> void:
 	if movement_test:
 		load_test_world()
+	elif use_archipelago:
+		load_archipelago()
 	else:
 		load_world()
 	if migrate_legacy_bridges and not movement_test:
@@ -62,6 +66,35 @@ func load_test_world() -> void:
 	for y in range(8,22):
 		for x in range(28,42):
 			cells[Vector2i(x,y)] = "88aa79" if x < 34 else "d0c49a"
+
+# Deterministic small-island layout; original bitmap remains available.
+func load_archipelago() -> void:
+	cells.clear()
+	map_size = Vector2i(200,128)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42817
+	for center in [Vector2i(18,20),Vector2i(42,20),Vector2i(65,31),Vector2i(28,43),Vector2i(52,52),Vector2i(83,53),Vector2i(105,32),Vector2i(130,48),Vector2i(150,73),Vector2i(115,85),Vector2i(75,91),Vector2i(40,85),Vector2i(170,30)]:
+		var rx := rng.randi_range(5,10)
+		var ry := rng.randi_range(4,8)
+		for y in range(-ry-1,ry+2):
+			for x in range(-rx-1,rx+2):
+				var d := Vector2(float(x)/rx,float(y)/ry).length()
+				var edge := 1.0 + 0.12*sin(x*1.7+y*0.8) + 0.09*cos(y*1.9)
+				if d > edge:
+					continue
+				var key := "52785c"
+				if d < 0.58 and center.x != 18:
+					key = "88aa79"
+				if d < 0.23 and center.x != 18 and center.x != 42:
+					key = "d0c49a"
+				cells[center+Vector2i(x,y)] = key
+	# A ground bridge connects the starting island to the next island.
+	for x in range(18,43):
+		for y in range(19,21):
+			var cell := Vector2i(x,y)
+			if not cells.has(cell):
+				cells[cell] = "b58b58"
+	spawn = Vector2(18*TILE+TILE/2.0,20*TILE+TILE/2.0)
 
 func heights_at(at: Vector2) -> Array:
 	var cell := Vector2i(floori(at.x/TILE),floori(at.y/TILE))
@@ -159,6 +192,7 @@ func _physics_process(dt: float) -> void:
 # Bake static terrain into small transparent textures once per map load.
 func build_terrain_cache() -> void:
 	terrain_chunks.clear()
+	occlusion_tiles.clear()
 	var started := Time.get_ticks_msec()
 	var side := CHUNK * TILE
 	for height in [0,64,128,192]:
@@ -180,6 +214,8 @@ func build_terrain_cache() -> void:
 						if key in ["b58b58","c69a60","d9a76a","edbd85"]:
 							col = Color("b58b58")
 						var local := Vector2i((x-cx*CHUNK)*TILE,(y-cy*CHUNK)*TILE)
+						if height > 0:
+							occlusion_tiles[Vector3i(x,y,height)] = col
 						if height > 0:
 							img.fill_rect(Rect2i(local+Vector2i(0,8),Vector2i(TILE,TILE)),col.darkened(0.35))
 						img.fill_rect(Rect2i(local,Vector2i(TILE,TILE)),col.darkened(0.12))
@@ -225,8 +261,8 @@ func _draw() -> void:
 		for chunk in terrain_chunks:
 			if chunk.height == height and visible.intersects(chunk.rect):
 				draw_texture(chunk.texture,chunk.rect.position)
-	# Keep the placeholder readable until true depth/occlusion is implemented.
 	draw_player(origin)
+	draw_foreground()
 	draw_set_transform(Vector2.ZERO)
 	# Mask all world drawing above the fixed screen horizon.
 	draw_rect(Rect2(0,0,view.x,horizon),sky_color)
@@ -235,6 +271,28 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	draw_string(font,Vector2(16,25),"HEIGHTWALK | FPS: %d | Z: %d | %s" % [Engine.get_frames_per_second(),roundi(player.z),"SWIM" if player.swimming else ("GROUND" if player.grounded else "AIR")],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
 	draw_string(font,Vector2(16,view.y-16),"WASD / arrows: move   SHIFT: run   SPACE: jump   R: reset",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
+
+# Redraw only nearby foreground tiles that can overlap the actor.
+func draw_foreground() -> void:
+	var feet := player.p-Vector2(0,player.z)
+	var body := Rect2(feet-Vector2(48,128),Vector2(96,128))
+	for height in [64,128,192]:
+		if float(height) <= player.z + 0.001:
+			continue
+		for y in range(floori(player.p.y/TILE),ceili((body.end.y+height)/TILE)+1):
+			for x in range(floori(body.position.x/TILE),ceili(body.end.x/TILE)):
+				if float((y+1)*TILE) <= player.p.y:
+					continue
+				var key := Vector3i(x,y,height)
+				if not occlusion_tiles.has(key):
+					continue
+				var rect := Rect2(Vector2(x*TILE,y*TILE-height),Vector2(TILE,TILE))
+				if not rect.grow(8).intersects(body):
+					continue
+				var col: Color = occlusion_tiles[key]
+				draw_rect(Rect2(rect.position+Vector2(0,8),rect.size),col.darkened(0.35))
+				draw_rect(rect,col)
+				draw_rect(rect,col.darkened(0.12),false,1.0)
 
 func draw_player(_origin: Vector2) -> void:
 	var feet := player.p-Vector2(0,player.z)
