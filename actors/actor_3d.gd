@@ -104,7 +104,7 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 	else:
 		coyote = maxf(0.0,coyote-dt)
 		velocity.y -= 12.0*player_scale*dt
-	if jump_buffer > 0.0 and coyote > 0.0:
+	if jump_buffer > 0.0 and coyote > 0.0 and not swimming:
 		velocity.y = 5.6*player_scale
 		jump_buffer = 0.0
 		coyote = 0.0
@@ -115,15 +115,23 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 	if swimming:
 		velocity.y = clampf((water_feet-position.y)*12.0,-3.0,3.0)
 		if pressed and jump_buffer > 0.0:
-			velocity.y = 5.6*player_scale
+			velocity.y = maxf(5.6*player_scale, sqrt(2.0 * 12.0 * player_scale * (WATER_Y - position.y + 3.0 * voxel_height)))
 			swimming = false
 			jump_buffer = 0.0
 	var stepped := false
-	if (is_on_floor() or coyote > 0.0) and not swimming and velocity.y <= 0.0 and d.length() > FACING_DEADZONE:
-		stepped = try_step(Vector3(velocity.x, 0, velocity.z) * dt, step_height(sprint))
-	move_and_slide()
+	if d.length() > FACING_DEADZONE:
+		var horizontal := Vector3(velocity.x, 0, velocity.z) * dt
+		if swimming:
+			stepped = try_step(horizontal, maxf(voxel_height, WATER_Y - position.y + 2.0 * voxel_height + 0.6), true)
+			if stepped: swimming = false
+		elif is_on_floor() and velocity.y <= 0.0:
+			stepped = try_step(horizontal, step_height(sprint))
 	if stepped:
+		# The complete swept step already consumed horizontal motion this tick.
 		apply_floor_snap()
+		coyote = 0.10
+	else:
+		move_and_slide()
 	if swimming and is_on_floor() and position.y >= WATER_Y: swimming = false
 	current_position = position
 	if position.y < -5 or reset:
@@ -175,6 +183,9 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 		skills[skill] += get_real_velocity().length() * dt * 0.01
 func update_visual(pitch: float) -> void:
 	var interpolated := previous_position.lerp(current_position,Engine.get_physics_interpolation_fraction())
+	# Do not visually interpolate through a ledge during an upward step.
+	if current_position.y - previous_position.y > voxel_height * 0.5:
+		interpolated.y = current_position.y
 	var visual_height := (0.6665-sprite_foot_padding/96.0)*player_scale
 	var camera_up := Vector3(0,cos(deg_to_rad(pitch)),-sin(deg_to_rad(pitch)))
 	sprite.global_position = interpolated+camera_up*visual_height
@@ -190,7 +201,7 @@ func animation_row() -> int:
 func step_height(sprint: bool) -> float:
 	return voxel_height * (2.0 if sprint else 1.0)
 
-func try_step(motion: Vector3, max_rise: float) -> bool:
+func try_step(motion: Vector3, max_rise: float, exiting_water: bool = false) -> bool:
 	if motion.length_squared() < 0.000001:
 		return false
 	var start := global_transform
@@ -214,9 +225,11 @@ func try_step(motion: Vector3, max_rise: float) -> bool:
 		return false
 	var destination := ahead.origin + landing.get_travel()
 	var rise := destination.y - start.origin.y
+	if exiting_water and destination.y < WATER_Y:
+		return false
 	if rise <= 0.025 or rise > max_rise + 0.015:
 		return false
-	# Apply only vertical correction; move_and_slide handles horizontal motion once.
-	global_position.y += rise + 0.005
+	# Commit the exact swept destination, not an untested vertical-only move.
+	global_position = destination + Vector3.UP * 0.005
 	velocity.y = -0.5
 	return true
