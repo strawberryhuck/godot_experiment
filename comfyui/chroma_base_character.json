@@ -1,6 +1,6 @@
 {
-  "last_node_id": 18,
-  "last_link_id": 18,
+  "last_node_id": 20,
+  "last_link_id": 22,
   "nodes": [
     {
       "id": 1,
@@ -127,7 +127,7 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            1
+            19
           ],
           "slot_index": 0
         },
@@ -147,135 +147,6 @@
       ]
     },
     {
-      "id": 5,
-      "type": "ImageScale",
-      "title": "Resize head reference to 128 × 128",
-      "pos": [
-        740,
-        0
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 4,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "image",
-          "type": "IMAGE",
-          "link": 1
-        }
-      ],
-      "outputs": [
-        {
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            3
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "ImageScale"
-      },
-      "widgets_values": [
-        "lanczos",
-        128,
-        128,
-        "center"
-      ]
-    },
-    {
-      "id": 6,
-      "type": "EmptyImage",
-      "title": "Neutral gray canvas",
-      "pos": [
-        740,
-        220
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 5,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            2
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "EmptyImage"
-      },
-      "widgets_values": [
-        768,
-        768,
-        1,
-        8421504
-      ]
-    },
-    {
-      "id": 7,
-      "type": "ImageCompositeMasked",
-      "title": "Place head near top center",
-      "pos": [
-        1100,
-        0
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 6,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "destination",
-          "type": "IMAGE",
-          "link": 2
-        },
-        {
-          "name": "source",
-          "type": "IMAGE",
-          "link": 3
-        },
-        {
-          "name": "mask",
-          "type": "MASK",
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            4
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "ImageCompositeMasked"
-      },
-      "widgets_values": [
-        320,
-        48,
-        false
-      ]
-    },
-    {
       "id": 8,
       "type": "VAEEncode",
       "title": "Encode prepared canvas",
@@ -288,13 +159,13 @@
         180
       ],
       "flags": {},
-      "order": 7,
+      "order": 8,
       "mode": 0,
       "inputs": [
         {
           "name": "pixels",
           "type": "IMAGE",
-          "link": 4
+          "link": 20
         },
         {
           "name": "vae",
@@ -307,171 +178,13 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            8
+            21
           ],
           "slot_index": 0
         }
       ],
       "properties": {
         "Node name for S&R": "VAEEncode"
-      },
-      "widgets_values": []
-    },
-    {
-      "id": 9,
-      "type": "SolidMask",
-      "title": "Regenerate entire canvas",
-      "pos": [
-        740,
-        460
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 8,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "MASK",
-          "type": "MASK",
-          "links": [
-            6
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "SolidMask"
-      },
-      "widgets_values": [
-        1,
-        768,
-        768
-      ]
-    },
-    {
-      "id": 10,
-      "type": "SolidMask",
-      "title": "Head noise fraction (0.20)",
-      "pos": [
-        740,
-        680
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 9,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "MASK",
-          "type": "MASK",
-          "links": [
-            7
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "SolidMask"
-      },
-      "widgets_values": [
-        0.2,
-        128,
-        128
-      ]
-    },
-    {
-      "id": 11,
-      "type": "MaskComposite",
-      "title": "Head region: experimental 0.8 retention",
-      "pos": [
-        1100,
-        460
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 10,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "destination",
-          "type": "MASK",
-          "link": 6
-        },
-        {
-          "name": "source",
-          "type": "MASK",
-          "link": 7
-        }
-      ],
-      "outputs": [
-        {
-          "name": "MASK",
-          "type": "MASK",
-          "links": [
-            9
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "MaskComposite"
-      },
-      "widgets_values": [
-        320,
-        48,
-        "multiply"
-      ]
-    },
-    {
-      "id": 12,
-      "type": "SetLatentNoiseMask",
-      "title": "Spatial reference influence",
-      "pos": [
-        1820,
-        0
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 11,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "samples",
-          "type": "LATENT",
-          "link": 8
-        },
-        {
-          "name": "mask",
-          "type": "MASK",
-          "link": 9
-        }
-      ],
-      "outputs": [
-        {
-          "name": "LATENT",
-          "type": "LATENT",
-          "links": [
-            15
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "SetLatentNoiseMask"
       },
       "widgets_values": []
     },
@@ -488,7 +201,7 @@
         300
       ],
       "flags": {},
-      "order": 12,
+      "order": 4,
       "mode": 0,
       "inputs": [
         {
@@ -527,7 +240,7 @@
         180
       ],
       "flags": {},
-      "order": 13,
+      "order": 5,
       "mode": 0,
       "inputs": [
         {
@@ -556,9 +269,9 @@
     {
       "id": 15,
       "type": "KSampler",
-      "title": "03 — Single Chroma preview",
+      "title": "Single Chroma pass — pose preservation",
       "pos": [
-        2180,
+        1820,
         0
       ],
       "size": [
@@ -566,7 +279,7 @@
         300
       ],
       "flags": {},
-      "order": 14,
+      "order": 9,
       "mode": 0,
       "inputs": [
         {
@@ -587,7 +300,7 @@
         {
           "name": "latent_image",
           "type": "LATENT",
-          "link": 15
+          "link": 21
         }
       ],
       "outputs": [
@@ -610,7 +323,7 @@
         4,
         "euler",
         "simple",
-        1
+        0.72
       ]
     },
     {
@@ -618,7 +331,7 @@
       "type": "VAEDecode",
       "title": "Decode preview",
       "pos": [
-        2540,
+        2180,
         0
       ],
       "size": [
@@ -626,7 +339,7 @@
         180
       ],
       "flags": {},
-      "order": 15,
+      "order": 10,
       "mode": 0,
       "inputs": [
         {
@@ -660,7 +373,7 @@
       "type": "PreviewImage",
       "title": "04 — Character preview",
       "pos": [
-        2900,
+        2540,
         0
       ],
       "size": [
@@ -668,7 +381,7 @@
         440
       ],
       "flags": {},
-      "order": 16,
+      "order": 11,
       "mode": 0,
       "inputs": [
         {
@@ -696,7 +409,7 @@
         280
       ],
       "flags": {},
-      "order": 17,
+      "order": 6,
       "mode": 0,
       "inputs": [],
       "outputs": [],
@@ -704,43 +417,85 @@
         "Node name for S&R": "Note"
       },
       "widgets_values": [
-        "Load a tightly cropped square adult head reference (face and hair, no shoulders). The canvas places it near the top. Head mask value 0.20 is an experimental noise fraction, not a calibrated identity strength; adjust it if the head looks pasted or distorted. T-pose is prompt-guided. Preview only, no refinement."
+        "Install chroma_pose_canvas custom node first. Load a tight head crop with minimal background. Inspect prepared canvas. Head blend is compositing opacity, not identity strength. Denoise 0.72; lower to preserve pose, raise to improve realism. No refinement."
       ]
+    },
+    {
+      "id": 19,
+      "type": "ChromaPoseCanvas",
+      "title": "Prepare T-pose mannequin + feathered head",
+      "pos": [
+        740,
+        0
+      ],
+      "size": [
+        340,
+        180
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "reference",
+          "type": "IMAGE",
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prepared_canvas",
+          "type": "IMAGE",
+          "links": [
+            20,
+            22
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "mannequin",
+          "type": "IMAGE",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ChromaPoseCanvas"
+      },
+      "widgets_values": [
+        0.8
+      ]
+    },
+    {
+      "id": 20,
+      "type": "PreviewImage",
+      "title": "Inspect prepared pose canvas",
+      "pos": [
+        1100,
+        350
+      ],
+      "size": [
+        360,
+        360
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 22
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": []
     }
   ],
   "links": [
-    [
-      1,
-      4,
-      0,
-      5,
-      0,
-      "IMAGE"
-    ],
-    [
-      2,
-      6,
-      0,
-      7,
-      0,
-      "IMAGE"
-    ],
-    [
-      3,
-      5,
-      0,
-      7,
-      1,
-      "IMAGE"
-    ],
-    [
-      4,
-      7,
-      0,
-      8,
-      0,
-      "IMAGE"
-    ],
     [
       5,
       3,
@@ -748,38 +503,6 @@
       8,
       1,
       "VAE"
-    ],
-    [
-      6,
-      9,
-      0,
-      11,
-      0,
-      "MASK"
-    ],
-    [
-      7,
-      10,
-      0,
-      11,
-      1,
-      "MASK"
-    ],
-    [
-      8,
-      8,
-      0,
-      12,
-      0,
-      "LATENT"
-    ],
-    [
-      9,
-      11,
-      0,
-      12,
-      1,
-      "MASK"
     ],
     [
       10,
@@ -822,14 +545,6 @@
       "CONDITIONING"
     ],
     [
-      15,
-      12,
-      0,
-      15,
-      3,
-      "LATENT"
-    ],
-    [
       16,
       15,
       0,
@@ -850,6 +565,38 @@
       16,
       0,
       17,
+      0,
+      "IMAGE"
+    ],
+    [
+      19,
+      4,
+      0,
+      19,
+      0,
+      "IMAGE"
+    ],
+    [
+      20,
+      19,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      21,
+      8,
+      0,
+      15,
+      3,
+      "LATENT"
+    ],
+    [
+      22,
+      19,
+      0,
+      20,
       0,
       "IMAGE"
     ]
