@@ -22,7 +22,7 @@ func tick(dt: float, direction: Vector2, jump: bool, speed: float, world: RefCou
 	var steps := maxi(1,ceili(delta.length()/0.1))
 	for i in range(steps):
 		for axis in [Vector2(delta.x/steps,0),Vector2(0,delta.y/steps)]:
-			var next := p+axis
+			var next: Vector2 = p+Vector2(axis)
 			if world.can_occupy(next,z,body_height,swimming):
 				p = next
 	var floor_height: float = world.floor_below(p,z)
