@@ -26,6 +26,8 @@ const WATER_Y: float = -0.6
 @export var run_frames_per_meter: float = 3.0
 var materials: Array[StandardMaterial3D] = []
 var heights: Dictionary = {}
+var biomes: Dictionary = {}
+const TerrainGenerator = preload("res://world/terrain_generator.gd")
 var player: Actor
 var camera: Camera3D
 var sprite: Sprite3D
@@ -76,7 +78,7 @@ func _ready() -> void:
 	if not use_bitmap:
 		for cell in [Vector2i(77,80),Vector2i(83,80),Vector2i(69,76)]:
 			var level: int = heights.get(cell,8)
-			var top := 0.0 if level == -2 else (level-8)*cell_size*height_ratio
+			var top := cell_size*height_ratio if level == -2 else (level-8)*cell_size*height_ratio
 			var at := Vector3((cell.x+0.5)*cell_size,top+0.1,(cell.y+0.5)*cell_size)
 			spawn_actor("Wanderer %d" % actors.size(), at, WanderInput.new())
 	panel = PanelScript.new()
@@ -125,51 +127,10 @@ func load_map() -> void:
 					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = 8+level*8
 			if key == "ffffff": spawn = Vector3((x*2+1)*cell_size,0.1,(z*2+1)*cell_size)
 func generate_map() -> void:
-	heights.clear()
-	var noise := FastNoiseLite.new()
-	noise.seed = 42817
-	noise.frequency = 0.035
-	var center := Vector2(80,80)
-	
-	for z in range(161):
-		for x in range(161):
-			var offset := Vector2(x,z)-center
-			var radius := offset.length()
-			var angle := offset.angle()
-			var n := noise.get_noise_2d(x,z)
-			var coast := 65.0+7.0*sin(angle*3.0)+5.0*cos(angle*5.0)+n*8.0
-			var shore := 19.0+n*4.0
-			var coast_distance := coast-radius
-			var lake_distance := radius-shore
-			var inland := minf(coast_distance,lake_distance)
-			if inland < -8.0: continue
-			var p := Vector2i(x,z)
-			if inland < 0.0:
-				heights[p] = clampi(floori(8.0+inland),0,7)
-				continue
-			var taper := smoothstep(0.0,22.0,inland)
-			# Broad, gently connected field and forest terraces; mountains are localized.
-			var biome := 0.5 + 0.5 * sin(x*0.055+z*0.028+2.0*n)
-			var lowland := lerpf(18.0, 27.0, smoothstep(0.25,0.75,biome))
-			lowland = roundf(lowland / 2.0) * 2.0
-			var north := 38.0*exp(-pow(Vector2(x-62,z-36).length()/9.0,2.0))
-			var east := 30.0*exp(-pow(Vector2(x-124,z-65).length()/8.0,2.0))
-			var relief := 8.0+taper*(lowland+north+east)
-			heights[p] = clampi(floori(relief),8,63)
-	# Irregular islands with shallow shelves and low, rounded interiors.
-	for island in [Vector3(80,80,5),Vector3(69,76,3.5),Vector3(89,87,4)]:
-		var spec: Vector3 = island
-		for z in range(floori(spec.y-spec.z-6),ceili(spec.y+spec.z+6)):
-			for x in range(floori(spec.x-spec.z-6),ceili(spec.x+spec.z+6)):
-				var offset := Vector2(x-spec.x,z-spec.y)
-				var angle := offset.angle()
-				var edge := spec.z+0.85*sin(angle*3.0+spec.x)+0.55*cos(angle*5.0)+noise.get_noise_2d(x,z)*1.2
-				var inland := edge-offset.length()
-				if inland < -4.0: continue
-				var level := clampi(floori(8.0+inland*0.65),0,12)
-				var p := Vector2i(x,z)
-				heights[p] = maxi(heights.get(p,0),level)
-	# Single-cell bridge paths; only replace submerged cells.
+	var generated := TerrainGenerator.generate()
+	heights = generated.heights
+	biomes = generated.biomes
+	# Keep bridge decks one step below the flat lowlands.
 	for x in range(69,105):
 		place_bridge_cell(Vector2i(x,80))
 	for z in range(76,81):
@@ -185,19 +146,22 @@ func build_world() -> void:
 	var groups: Dictionary = {}
 	for key in heights:
 		var level: int = heights[key]
-		if not groups.has(level): groups[level] = []
-		groups[level].append(key)
+		var material_index: int = 64 if level == -2 else int(biomes.get(key, -1))*8 if biomes.has(key) else clampi(level,0,63)
+		var group := Vector2i(level,material_index)
+		if not groups.has(group): groups[group] = []
+		groups[group].append(key)
 	for key in groups:
-		var level: int = key
-		var top: float = 0.0 if level == -2 else (level-8)*cell_size*height_ratio
+		var group: Vector2i = key
+		var level: int = group.x
+		var top: float = cell_size*height_ratio if level == -2 else (level-8)*cell_size*height_ratio
 		var bottom: float = -0.125 if level == -2 else minf(-0.6,top-0.25)
 		var geometry := BoxMesh.new()
 		geometry.size = Vector3(cell_size,top-bottom,cell_size)
-		geometry.material = materials[64 if level == -2 else clampi(level,0,63)]
+		geometry.material = materials[group.y]
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.mesh = geometry
-		var cells: Array = groups[level]
+		var cells: Array = groups[group]
 		batch.instance_count = cells.size()
 		for i in range(cells.size()):
 			var p: Vector2i = cells[i]
@@ -230,7 +194,7 @@ func build_merged_collision() -> void:
 		for z in range(depth):
 			for x in range(width):
 				visited[p+Vector2i(x,z)] = true
-		var top: float = 0.0 if level == -2 else (level-8)*cell_size*height_ratio
+		var top: float = cell_size*height_ratio if level == -2 else (level-8)*cell_size*height_ratio
 		var bottom: float = -0.125 if level == -2 else minf(-0.6,top-0.25)
 		var collider := CollisionShape3D.new()
 		var box := BoxShape3D.new()
