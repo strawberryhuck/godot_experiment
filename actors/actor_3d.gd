@@ -1,0 +1,121 @@
+extends CharacterBody3D
+var player_scale: float = 2.0
+var player_collision_radius: float = 0.5
+var sprite_foot_padding: float = 7.0
+var walk_frames_per_meter: float = 3.0
+var direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
+var sprite: Sprite3D
+var spawn: Vector3
+var previous_position: Vector3
+var current_position: Vector3
+var swimming: bool = false
+const WATER_Y: float = -0.6
+var jump_held: bool = false
+var jump_buffer: float = 0.0
+var coyote: float = 0.0
+var facing: int = 0
+var elapsed: float = 0.0
+var attributes: Dictionary = {"strength": 1.0, "endurance": 1.0}
+var skills: Dictionary = {"athletics": 0.0, "swimming": 0.0}
+var activity: String = "Idle"
+var controller: RefCounted
+func initialize() -> void:
+	floor_snap_length = 0.12
+	safe_margin = 0.005
+	max_slides = 8
+	floor_constant_speed = true
+	floor_stop_on_slope = true
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = player_collision_radius * player_scale
+	capsule.height = 1.333 * player_scale
+	shape.shape = capsule
+	shape.position.y = capsule.height * 0.5
+	add_child(shape)
+	sprite = Sprite3D.new()
+	sprite.position.y = (0.6665 - sprite_foot_padding / 96.0) * player_scale
+	sprite.pixel_size = player_scale/96.0
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sprite.hframes = 8
+	sprite.vframes = 8
+	var tex := load("res://art/walk_smooth_8.png") as Texture2D if ResourceLoader.exists("res://art/walk_smooth_8.png") else null
+	if tex != null and tex.get_width() == 768 and tex.get_height() == 1024:
+		sprite.texture = tex
+	else:
+		sprite.hframes = 1
+		sprite.vframes = 1
+		sprite.position.y = 0.6665 * player_scale
+		var img := Image.create(96,128,false,Image.FORMAT_RGBA8)
+		img.fill(Color("d5c19a"))
+		sprite.texture = ImageTexture.create_from_image(img)
+	add_child(sprite)
+	previous_position = position
+	current_position = position
+func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = false) -> void:
+	previous_position = current_position
+	var speed := (4.4 if sprint else 2.8)*player_scale
+	if swimming: speed *= 0.5
+	var target := d.limit_length(1.0)*speed
+	var rate := (32.0 if d == Vector2.ZERO else 24.0)*player_scale
+	velocity.x = move_toward(velocity.x,target.x,rate*dt)
+	velocity.z = move_toward(velocity.z,target.y,rate*dt)
+	var pressed := jump
+	if pressed and not jump_held: jump_buffer = 0.12
+	else: jump_buffer = maxf(0.0,jump_buffer-dt)
+	jump_held = pressed
+	if is_on_floor():
+		coyote = 0.10
+		velocity.y = 0.0
+	else:
+		coyote = maxf(0.0,coyote-dt)
+		velocity.y -= 12.0*player_scale*dt
+	if jump_buffer > 0.0 and coyote > 0.0:
+		velocity.y = 5.6*player_scale
+		jump_buffer = 0.0
+		coyote = 0.0
+	# Water supports the actor at a submerged foot height; the capsule remains solid.
+	var water_feet := WATER_Y - 0.45*player_scale
+	if position.y <= water_feet and velocity.y <= 0.0:
+		swimming = true
+	if swimming:
+		velocity.y = clampf((water_feet-position.y)*12.0,-3.0,3.0)
+		if pressed and jump_buffer > 0.0:
+			velocity.y = 5.6*player_scale
+			swimming = false
+			jump_buffer = 0.0
+	move_and_slide()
+	if swimming and is_on_floor() and position.y >= WATER_Y: swimming = false
+	current_position = position
+	if position.y < -5 or reset:
+		position = spawn
+		velocity = Vector3.ZERO
+		swimming = false
+		previous_position = spawn
+		current_position = spawn
+		jump_buffer = 0.0
+		coyote = 0.0
+	if sprite.hframes == 8:
+		var motion := get_real_velocity()
+		var planar := Vector2(motion.x,motion.z)
+		var moving := planar.length() > 0.15
+		if d.length_squared() > 0.0:
+			facing = posmod(roundi(atan2(-d.x,d.y)/(PI/4.0)),8)
+		if moving:
+			if is_on_floor():
+				elapsed += dt*planar.length()*walk_frames_per_meter/player_scale
+		else:
+			elapsed = 0.0
+		var row: int = direction_rows[facing] if direction_rows.size() == 8 else facing
+		sprite.frame = clampi(row,0,7)*8+(int(elapsed)%8 if moving else 0)
+
+	activity = "Swimming" if swimming else ("Airborne" if not is_on_floor() else ("Sprinting" if sprint and d.length() > 0.0 else ("Walking" if d.length() > 0.0 else "Idle")))
+	if d.length() > 0.0:
+		var skill: String = "swimming" if swimming else "athletics"
+		skills[skill] += get_real_velocity().length() * dt * 0.01
+func update_visual(pitch: float) -> void:
+	var interpolated := previous_position.lerp(current_position,Engine.get_physics_interpolation_fraction())
+	var visual_height := (0.6665-sprite_foot_padding/96.0)*player_scale
+	var camera_up := Vector3(0,cos(deg_to_rad(pitch)),-sin(deg_to_rad(pitch)))
+	sprite.global_position = interpolated+camera_up*visual_height

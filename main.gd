@@ -1,4 +1,10 @@
 extends Node3D
+const Actor = preload("res://actors/actor_3d.gd")
+const PlayerInput = preload("res://controllers/player_controller.gd")
+const WanderInput = preload("res://controllers/ai_controller.gd")
+const PanelScript = preload("res://developer/developer_panel.gd")
+var actors: Array[Actor] = []
+var panel: CanvasLayer
 @export_range(0.25, 2.0, 0.05) var cell_size: float = 1.0
 @export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.25
 const PALETTE: Array[String] = ["587f91","b9a482","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
@@ -17,7 +23,7 @@ const WATER_Y: float = -0.6
 @export var direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
 var materials: Array[StandardMaterial3D] = []
 var heights: Dictionary = {}
-var player: CharacterBody3D
+var player: Actor
 var camera: Camera3D
 var sprite: Sprite3D
 var spawn: Vector3 = Vector3(0,2,0)
@@ -63,40 +69,15 @@ func _ready() -> void:
 	water.albedo_color = Color("587f91", 0.72)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	make_box(Vector3(80,-0.65,80),Vector3(1024,0.1,1024),water,false)
-	player = CharacterBody3D.new()
-	player.floor_snap_length = 0.12
-	player.safe_margin = 0.005
-	player.max_slides = 8
-	player.floor_constant_speed = true
-	player.floor_stop_on_slope = true
-	add_child(player)
-	player.position = spawn
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = player_collision_radius * player_scale
-	capsule.height = 1.333 * player_scale
-	shape.shape = capsule
-	shape.position.y = capsule.height * 0.5
-	player.add_child(shape)
-	sprite = Sprite3D.new()
-	sprite.position.y = (0.6665 - sprite_foot_padding / 96.0) * player_scale
-	sprite.pixel_size = player_scale/96.0
-	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	sprite.hframes = 8
-	sprite.vframes = 8
-	var tex := load("res://art/walk_smooth_8.png") as Texture2D if ResourceLoader.exists("res://art/walk_smooth_8.png") else null
-	if tex != null and tex.get_width() == 768 and tex.get_height() == 1024:
-		sprite.texture = tex
-	else:
-		sprite.hframes = 1
-		sprite.vframes = 1
-		sprite.position.y = 0.6665 * player_scale
-		var img := Image.create(96,128,false,Image.FORMAT_RGBA8)
-		img.fill(Color("d5c19a"))
-		sprite.texture = ImageTexture.create_from_image(img)
-	player.add_child(sprite)
+	player = spawn_actor("Player", spawn, PlayerInput.new())
+	if not use_bitmap:
+		for cell in [Vector2i(77,80),Vector2i(83,80),Vector2i(69,76)]:
+			var level: int = heights.get(cell,8)
+			var at := Vector3((cell.x+0.5)*cell_size,(level-8)*cell_size*height_ratio+0.1,(cell.y+0.5)*cell_size)
+			spawn_actor("Wanderer %d" % actors.size(), at, WanderInput.new())
+	panel = PanelScript.new()
+	add_child(panel)
+	panel.setup(actors)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.current = true
@@ -282,80 +263,29 @@ func _process(dt: float) -> void:
 	camera.size = lerpf(camera.size,camera_size,1.0-exp(-15.0*dt))
 	var interpolated := previous_position.lerp(current_position,Engine.get_physics_interpolation_fraction())
 	camera_target = camera_target.lerp(interpolated,1.0-exp(-18.0*dt))
-	var visual_height := (0.6665-sprite_foot_padding/96.0)*player_scale
-	var camera_up := Vector3(0,cos(deg_to_rad(camera_angle)),-sin(deg_to_rad(camera_angle)))
-	sprite.global_position = interpolated+camera_up*visual_height
+	for actor in actors:
+		actor.update_visual(camera_angle)
 	update_camera()
+func spawn_actor(label: String, at: Vector3, brain: RefCounted) -> Actor:
+	var actor := Actor.new()
+	actor.name = label
+	actor.player_scale = player_scale
+	actor.player_collision_radius = player_collision_radius
+	actor.sprite_foot_padding = sprite_foot_padding
+	actor.walk_frames_per_meter = walk_frames_per_meter
+	actor.direction_rows = direction_rows.duplicate()
+	actor.controller = brain
+	add_child(actor)
+	actor.position = at
+	actor.spawn = at
+	actor.initialize()
+	actors.append(actor)
+	return actor
 func _physics_process(dt: float) -> void:
-	previous_position = current_position
-	var d := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W): d.y -= 1
-	if Input.is_physical_key_pressed(KEY_S): d.y += 1
-	if Input.is_physical_key_pressed(KEY_A): d.x -= 1
-	if Input.is_physical_key_pressed(KEY_D): d.x += 1
-	var sprint := Input.is_physical_key_pressed(KEY_SHIFT)
-	var jump := Input.is_physical_key_pressed(KEY_SPACE)
-	var pads := Input.get_connected_joypads()
-	if not pads.is_empty():
-		var pad: int = pads[0]
-		var stick := Vector2(Input.get_joy_axis(pad,JOY_AXIS_LEFT_X),Input.get_joy_axis(pad,JOY_AXIS_LEFT_Y))
-		var magnitude := stick.length()
-		if magnitude > gamepad_deadzone and d == Vector2.ZERO:
-			d = stick.normalized()*clampf((magnitude-gamepad_deadzone)/(1.0-gamepad_deadzone),0.0,1.0)
-		sprint = sprint or Input.is_joy_button_pressed(pad,JOY_BUTTON_X)
-		jump = jump or Input.is_joy_button_pressed(pad,JOY_BUTTON_A)
-	var speed := (4.4 if sprint else 2.8)*player_scale
-	if swimming: speed *= 0.5
-	var target := d.limit_length(1.0)*speed
-	var rate := (32.0 if d == Vector2.ZERO else 24.0)*player_scale
-	player.velocity.x = move_toward(player.velocity.x,target.x,rate*dt)
-	player.velocity.z = move_toward(player.velocity.z,target.y,rate*dt)
-	var pressed := jump
-	if pressed and not jump_held: jump_buffer = 0.12
-	else: jump_buffer = maxf(0.0,jump_buffer-dt)
-	jump_held = pressed
-	if player.is_on_floor():
-		coyote = 0.10
-		player.velocity.y = 0.0
-	else:
-		coyote = maxf(0.0,coyote-dt)
-		player.velocity.y -= 12.0*player_scale*dt
-	if jump_buffer > 0.0 and coyote > 0.0:
-		player.velocity.y = 5.6*player_scale
-		jump_buffer = 0.0
-		coyote = 0.0
-	# Water supports the actor at a submerged foot height; the capsule remains solid.
-	var water_feet := WATER_Y - 0.45*player_scale
-	if player.position.y <= water_feet and player.velocity.y <= 0.0:
-		swimming = true
-	if swimming:
-		player.velocity.y = clampf((water_feet-player.position.y)*12.0,-3.0,3.0)
-		if pressed and jump_buffer > 0.0:
-			player.velocity.y = 5.6*player_scale
-			swimming = false
-			jump_buffer = 0.0
-	player.move_and_slide()
-	if swimming and player.is_on_floor() and player.position.y >= WATER_Y: swimming = false
-	current_position = player.position
-	if player.position.y < -5 or Input.is_physical_key_pressed(KEY_R):
-		player.position = spawn
-		player.velocity = Vector3.ZERO
-		swimming = false
-		previous_position = spawn
-		current_position = spawn
+	for actor in actors:
+		var command: Dictionary = actor.controller.sample(dt, gamepad_deadzone)
+		actor.simulate(dt, command.direction, command.sprint, command.jump, command.reset)
+	previous_position = player.previous_position
+	current_position = player.current_position
+	if Input.is_physical_key_pressed(KEY_R):
 		camera_target = spawn
-		jump_buffer = 0.0
-		coyote = 0.0
-	if sprite.hframes == 8:
-		var motion := player.get_real_velocity()
-		var planar := Vector2(motion.x,motion.z)
-		var moving := planar.length() > 0.15
-		if d.length_squared() > 0.0:
-			facing = posmod(roundi(atan2(-d.x,d.y)/(PI/4.0)),8)
-		if moving:
-			if player.is_on_floor():
-				elapsed += dt*planar.length()*walk_frames_per_meter/player_scale
-		else:
-			elapsed = 0.0
-		var row: int = direction_rows[facing] if direction_rows.size() == 8 else facing
-		sprite.frame = clampi(row,0,7)*8+(int(elapsed)%8 if moving else 0)
