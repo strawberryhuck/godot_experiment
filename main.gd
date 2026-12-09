@@ -28,12 +28,15 @@ var map_size := Vector2i.ZERO
 var spawn := Vector2(272,784)
 var camera := Vector2.ZERO
 var wave_time := 0.0
+const CHUNK := 32
+var terrain_chunks: Array = []
 
 func _ready() -> void:
 	if movement_test:
 		load_test_world()
 	else:
 		load_world()
+	build_terrain_cache()
 	reset()
 	camera = player.p
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -123,6 +126,39 @@ func _physics_process(dt: float) -> void:
 	wave_time += dt
 	queue_redraw()
 
+# Bake static terrain into small transparent textures once per map load.
+func build_terrain_cache() -> void:
+	terrain_chunks.clear()
+	var started := Time.get_ticks_msec()
+	var side := CHUNK * TILE
+	for height in [0,64,128]:
+		for cy in range(ceili(float(map_size.y)/CHUNK)):
+			for cx in range(ceili(float(map_size.x)/CHUNK)):
+				var img: Image = null
+				for y in range(cy*CHUNK,mini((cy+1)*CHUNK,map_size.y)):
+					for x in range(cx*CHUNK,mini((cx+1)*CHUNK,map_size.x)):
+						var cell := Vector2i(x,y)
+						if not cells.has(cell):
+							continue
+						var key: String = cells[cell]
+						if height not in PALETTE[key]:
+							continue
+						if img == null:
+							img = Image.create(side,side+8,false,Image.FORMAT_RGBA8)
+							img.fill(Color(0,0,0,0))
+						var col: Color = COLORS[height]
+						if key == "b58b58" or key == "d9a76a":
+							col = Color("b58b58")
+						var local := Vector2i((x-cx*CHUNK)*TILE,(y-cy*CHUNK)*TILE)
+						if height > 0:
+							img.fill_rect(Rect2i(local+Vector2i(0,8),Vector2i(TILE,TILE)),col.darkened(0.35))
+						img.fill_rect(Rect2i(local,Vector2i(TILE,TILE)),col.darkened(0.12))
+						img.fill_rect(Rect2i(local+Vector2i.ONE,Vector2i(TILE-1,TILE-1)),col)
+				if img != null:
+					var bounds := Rect2(Vector2(cx*side,cy*side-height),Vector2(side,side+8))
+					terrain_chunks.append({"height":height,"rect":bounds,"texture":ImageTexture.create_from_image(img)})
+	print("Terrain cache: %d chunks in %d ms" % [terrain_chunks.size(),Time.get_ticks_msec()-started])
+
 func draw_ridge(rate: float, color: Color, spacing: float, amplitude: float, base: float) -> void:
 	var points := PackedVector2Array([Vector2(0,horizon_y)])
 	var offset := camera.x * rate * camera_zoom
@@ -155,42 +191,23 @@ func _draw() -> void:
 	# World geometry uses a separate transform; clip the horizon with a final sky pass.
 	draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
 	var visible := Rect2((Vector2(0,horizon)-origin)/camera_zoom,Vector2(view.x,view.y-horizon)/camera_zoom).grow(160)
-	var commands: Array = []
+	var actor_drawn := false
 	for height in [0,64,128]:
-		for y in range(maxi(0,floori(visible.position.y/TILE)),mini(map_size.y,ceili(visible.end.y/TILE))):
-			for x in range(maxi(0,floori(visible.position.x/TILE)),mini(map_size.x,ceili(visible.end.x/TILE))):
-				var cell := Vector2i(x,y)
-				if not cells.has(cell): continue
-				var key: String = cells[cell]
-				if height not in PALETTE[key]: continue
-				var r := Rect2(Vector2(cell*TILE)-Vector2(0,height),Vector2(TILE,TILE))
-				var col: Color = COLORS[height]
-				if key == "b58b58" or key == "d9a76a": col = Color("b58b58")
-				commands.append({"depth": float((y+1)*TILE-height), "height": height, "rect": r, "color": col, "actor": false})
-	var feet := player.p-Vector2(0,player.z)
-	commands.append({"depth": feet.y, "height": maxf(player.z,0.0), "actor": true})
-	commands.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
-		if is_equal_approx(float(a.height),float(b.height)) and a.actor != b.actor:
-			return not a.actor
-		if a.height != b.height:
-			return a.height < b.height
-		return a.depth < b.depth)
-	for cmd in commands:
-		if cmd.actor:
+		if not actor_drawn and maxf(player.z,0.0) < float(height):
 			draw_player(origin)
-		else:
-			var r: Rect2 = cmd.rect
-			var col: Color = cmd.color
-			if cmd.height > 0: draw_rect(Rect2(r.position+Vector2(0,8),r.size),col.darkened(0.35))
-			draw_rect(r,col)
-			draw_rect(r,col.darkened(0.12),false,0.5)
+			actor_drawn = true
+		for chunk in terrain_chunks:
+			if chunk.height == height and visible.intersects(chunk.rect):
+				draw_texture(chunk.texture,chunk.rect.position)
+	if not actor_drawn:
+		draw_player(origin)
 	draw_set_transform(Vector2.ZERO)
 	# Mask all world drawing above the fixed screen horizon.
 	draw_rect(Rect2(0,0,view.x,horizon),sky_color)
 	draw_ridge(0.15,far_color,120.0,horizon*0.20,horizon*0.53)
 	draw_ridge(0.40,near_color,86.0,horizon*0.13,horizon*0.82)
 	var font := ThemeDB.fallback_font
-	draw_string(font,Vector2(16,25),"HEIGHTWALK | Z: %d | %s" % [roundi(player.z),"SWIM" if player.swimming else ("GROUND" if player.grounded else "AIR")],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
+	draw_string(font,Vector2(16,25),"HEIGHTWALK | FPS: %d | Z: %d | %s" % [Engine.get_frames_per_second(),roundi(player.z),"SWIM" if player.swimming else ("GROUND" if player.grounded else "AIR")],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
 	draw_string(font,Vector2(16,view.y-16),"WASD / arrows: move   SHIFT: run   SPACE: jump   R: reset",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
 
 func draw_player(_origin: Vector2) -> void:
