@@ -1,0 +1,11 @@
+name: Godot validation
+on: [push, pull_request]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.6
+    steps:
+      - uses: actions/checkout@v4
+      - run: godot --headless --path . --editor --import
+      - run: godot --headless --path . --script tests/test_voxel.gd

@@ -58,3 +58,22 @@ func floor_below(p: Vector2, ceiling: float) -> float:
 			var h := float(source.get(cell,-1000))
 			if h <= ceiling+0.0001: top = maxf(top,h)
 	return top
+
+# Solid columns and thin bridge slabs are distinct occupancy types.
+func can_occupy(p: Vector2, z: float, height: float, swimming: bool = false) -> bool:
+	if wall(p) > (maxf(z,0.0) if swimming else z)+0.0001:
+		return false
+	for cell in footprint(p):
+		if bridges.has(cell):
+			var top := float(bridges[cell])
+			if z < top-0.0001 and z+height > top-0.12+0.0001:
+				if not (swimming and top == 0.0):
+					return false
+	return true
+func ceiling_above(p: Vector2, head: float) -> float:
+	var ceiling := 1000.0
+	for cell in footprint(p):
+		if bridges.has(cell):
+			var bottom := float(bridges[cell])-0.12
+			if bottom >= head-0.0001: ceiling = minf(ceiling,bottom)
+	return ceiling

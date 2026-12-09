@@ -22,6 +22,9 @@ var projection := Projection.new()
 var camera := Vector2.ZERO
 var wave_time := 0.0
 var rows: Dictionary = {}
+var row_cache: Dictionary = {}
+const CACHE_UNIT := 96
+const CACHE_WIDTH := 8
 func _ready() -> void:
 	if use_archipelago or movement_test: world.generate()
 	else: world.load_bitmap(map_path)
@@ -31,6 +34,7 @@ func _ready() -> void:
 		add_row(cell,int(world.land[cell]),false)
 	for cell in world.bridges:
 		add_row(cell,int(world.bridges[cell]),true)
+	build_row_cache()
 func add_row(cell: Vector2i, level: int, bridge: bool) -> void:
 	if not rows.has(cell.y): rows[cell.y] = []
 	rows[cell.y].append([cell,level,bridge])
@@ -41,26 +45,46 @@ func _physics_process(dt: float) -> void:
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): d.x -= 1
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): d.y += 1
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): d.y -= 1
+	player.body_height = player_height/voxel_pixels
 	player.tick(dt,d,Input.is_physical_key_pressed(KEY_SPACE),run_speed if Input.is_physical_key_pressed(KEY_SHIFT) else walk_speed,world)
 	camera = camera.lerp(player.p,1.0-exp(-7.0*dt))
 	wave_time += dt
 	queue_redraw()
-func draw_cell(entry: Array) -> void:
-	var cell: Vector2i = entry[0]
-	var level: int = entry[1]
-	var bridge: bool = entry[2]
-	var pos := projection.project(Vector2(cell),level)
-	var size := Vector2(voxel_pixels,voxel_pixels*projection.skew)
-	var col := Color("b58b58") if bridge else Color(World.COLORS[level])
-	if not bridge and level > 0:
-		var neighbor: int = world.land.get(cell+Vector2i.DOWN,-1)
-		for h in range(maxi(0,neighbor+1),level+1):
-			var face := projection.project(Vector2(cell)+Vector2(0,1),h)
-			draw_rect(Rect2(face,size),Color(World.COLORS[h]).darkened(0.32))
-	elif bridge:
-		draw_rect(Rect2(pos+Vector2(0,size.y),Vector2(size.x,8)),col.darkened(0.35))
-	draw_rect(Rect2(pos,size),col)
-	draw_rect(Rect2(pos,size),col.darkened(0.12),false,1.0)
+# Cache unskewed row strips; projection scales them without rebaking.
+func build_row_cache() -> void:
+	row_cache.clear()
+	for y in rows:
+		var strips: Dictionary = {}
+		for entry in rows[y]:
+			var cell: Vector2i = entry[0]
+			var level: int = entry[1]
+			var bridge: bool = entry[2]
+			var chunk := floori(float(cell.x)/CACHE_WIDTH)
+			if not strips.has(chunk):
+				var image := Image.create(CACHE_WIDTH*CACHE_UNIT,7*CACHE_UNIT,false,Image.FORMAT_RGBA8)
+				image.fill(Color(0,0,0,0))
+				strips[chunk] = image
+			var img: Image = strips[chunk]
+			var x := (cell.x-chunk*CACHE_WIDTH)*CACHE_UNIT
+			var top := (5-level)*CACHE_UNIT
+			var col := Color("b58b58") if bridge else Color(World.COLORS[level])
+			if not bridge and level > 0:
+				var neighbor: int = world.land.get(cell+Vector2i.DOWN,-1)
+				for h in range(maxi(0,neighbor+1),level+1):
+					img.fill_rect(Rect2i(x,(6-h)*CACHE_UNIT,CACHE_UNIT,CACHE_UNIT),Color(World.COLORS[h]).darkened(0.32))
+			elif bridge:
+				img.fill_rect(Rect2i(x,top+CACHE_UNIT,CACHE_UNIT,12),col.darkened(0.35))
+			img.fill_rect(Rect2i(x,top,CACHE_UNIT,CACHE_UNIT),col.darkened(0.12))
+			img.fill_rect(Rect2i(x+1,top+1,CACHE_UNIT-1,CACHE_UNIT-1),col)
+		row_cache[y] = []
+		for chunk in strips:
+			row_cache[y].append([chunk,ImageTexture.create_from_image(strips[chunk])])
+func draw_cached_row(y: int, radius_x: int) -> void:
+	for entry in row_cache.get(y,[]):
+		var x: int = entry[0]*CACHE_WIDTH
+		if x > camera.x+radius_x or x+CACHE_WIDTH < camera.x-radius_x: continue
+		var rect := Rect2(projection.project(Vector2(x,y-5),0),Vector2(CACHE_WIDTH*voxel_pixels,7*voxel_pixels*projection.skew))
+		draw_texture_rect(entry[1],rect,false)
 func draw_actor() -> void:
 	var feet := projection.project(player.p,player.z)
 	var h := player_height
@@ -86,7 +110,7 @@ func _draw() -> void:
 	var view := get_viewport_rect().size
 	var horizon := float(horizon_y)
 	draw_rect(Rect2(0,horizon,view.x,view.y-horizon),Color("315b70"))
-	for y in range(8,ceili(view.y/42.0)):
+	for y in range(0,ceili((view.y-horizon)/42.0)+1):
 		for x in range(ceili(view.x/90.0)+1):
 			var at := Vector2(fposmod(x*90.0-camera.x*20.0+wave_time*8.0,view.x),horizon+fposmod(y*42.0-camera.y*12.0,view.y-horizon))
 			draw_line(at,at+Vector2(20,0),Color(0.55,0.79,0.84,0.25),2.0)
@@ -101,9 +125,7 @@ func _draw() -> void:
 		if not drawn and float(y)+0.5 > player.p.y:
 			draw_actor()
 			drawn = true
-		for entry in rows.get(y,[]):
-			var cell: Vector2i = entry[0]
-			if absf(cell.x-camera.x) <= radius_x: draw_cell(entry)
+		draw_cached_row(y,radius_x)
 	if not drawn: draw_actor()
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(Rect2(0,0,view.x,horizon),sky_color)

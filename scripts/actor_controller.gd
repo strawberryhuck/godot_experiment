@@ -5,6 +5,7 @@ var vz := 0.0
 var grounded := true
 var swimming := false
 var jump_held := false
+var body_height := 128.0/96.0
 func reset(at: Vector2) -> void:
 	p = at
 	z = 0.0
@@ -22,7 +23,7 @@ func tick(dt: float, direction: Vector2, jump: bool, speed: float, world: RefCou
 	for i in range(steps):
 		for axis in [Vector2(delta.x/steps,0),Vector2(0,delta.y/steps)]:
 			var next := p+axis
-			if world.wall(next) <= maxf(z,0.0)+0.0001:
+			if world.can_occupy(next,z,body_height,swimming):
 				p = next
 	var floor_height: float = world.floor_below(p,z)
 	if swimming:
@@ -36,9 +37,14 @@ func tick(dt: float, direction: Vector2, jump: bool, speed: float, world: RefCou
 		var old := z
 		vz -= 12.0*dt
 		z += vz*dt
+		if vz > 0.0:
+			var ceiling: float = world.ceiling_above(p,old+body_height)
+			if z+body_height >= ceiling:
+				z = ceiling-body_height
+				vz = 0.0
 		if vz <= 0.0:
 			var landing: float = world.floor_below(p,old)
-			if landing >= z:
+			if landing >= z and landing > -999.0:
 				z = landing
 				vz = 0.0
 				grounded = true
