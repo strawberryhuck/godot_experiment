@@ -1,195 +1,165 @@
-extends Node2D
-
-@export var sprite_sheet: Texture2D
-@export_range(32, 144, 16) var horizon_y := 96
-
-@export var sky_color := Color("8eb6ce")
-@export var far_color := Color("7898ae")
-@export var near_color := Color("627f91")
-
-@export var walk_speed := 112.0
-@export var run_speed := 192.0
-@export var jump_speed := 420.0
-@export var gravity := 1000.0
-const STEP := 16.0
-const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vector2(0,-1), Vector2(1,-1), Vector2(1,0), Vector2(1,1)]
-@export_file("*.png") var map_path := "res://maps/world.png"
-@export_range(0.75, 2.5, 0.05) var camera_zoom := 1.5
-@export var follow_rate := 7.0
-const TILE := 32
-const PALETTE := {"52785c":[0], "88aa79":[0,64], "d0c49a":[0,64,128], "b58b58":[64], "d9a76a":[64,128], "709c9b":[64], "ffffff":[0]}
-const COLORS := {0:Color("52785c"),64:Color("88aa79"),128:Color("d0c49a")}
-var cells: Dictionary = {}
-var map_size := Vector2i.ZERO
-var spawn := Vector2(272,784)
-var p := Vector2.ZERO
-var target := Vector2.ZERO
-var camera := Vector2.ZERO
-var wave_time := 0.0
-var z := 0.0
-var vz := 0.0
-var grounded := true
-var facing := 0
-var phase := 0.0
-var jump_held := false
-var moving := false
-var running := false
-
+extends Node3D
+const CELL: float = 0.5
+const PALETTE: Array[String] = ["d5c19a","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
+@export var camera_angle: float = 45.0
+@export var camera_size: float = 12.0
+@export var use_bitmap: bool = false
+var materials: Array[StandardMaterial3D] = []
+var heights: Dictionary = {}
+var player: CharacterBody3D
+var camera: Camera3D
+var sprite: Sprite3D
+var spawn: Vector3 = Vector3(0,2,0)
+var elapsed: float = 0.0
+var facing: int = 0
+var shadow: MeshInstance3D
 func _ready() -> void:
- load_world()
- reset()
- camera = p
- texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
- if sprite_sheet == null and ResourceLoader.exists("res://art/player.png"):
-  sprite_sheet = load("res://art/player.png")
- if sprite_sheet != null and sprite_sheet.get_size() != Vector2(192,512):
-  push_warning("Expected a 192 x 512 sprite sheet; using placeholder.")
-  sprite_sheet = null
-
-func load_world() -> void:
- var tex := load(map_path) as Texture2D
- if tex == null:
-  push_error("Cannot load world bitmap")
-  return
- var img := tex.get_image()
- map_size = img.get_size()
- var found_spawn := false
- for y in range(map_size.y):
-  for x in range(map_size.x):
-   var key := img.get_pixel(x,y).to_html(false)
-   if key == "000000": continue
-   if not PALETTE.has(key):
-    push_warning("Unknown map RGB: " + key)
-    continue
-   cells[Vector2i(x,y)] = key
-   if key == "ffffff" and not found_spawn:
-    spawn = Vector2(x*TILE+16,y*TILE+16)
-    found_spawn = true
- if not found_spawn:
-  for cell in cells:
-   if 0 in PALETTE[cells[cell]]:
-    spawn = Vector2(cell*TILE)+Vector2(16,16)
-    break
-
-func support(at: Vector2, ceiling: float) -> float:
- var cell := Vector2i(floori(at.x/TILE),floori(at.y/TILE))
- if not cells.has(cell): return -10000.0
- var best := -10000.0
- for h in PALETTE[cells[cell]]:
-  if float(h) <= ceiling + 0.001: best = maxf(best,float(h))
- return best
-
-func reset() -> void:
- p = spawn
- target = spawn
- z = 0.0
- vz = 0.0
- grounded = true
-
+	for hex in PALETTE:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(hex)
+		mat.roughness = 1.0
+		materials.append(mat)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color("a3bbc7")
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color("dce7ed")
+	env.environment.ambient_light_energy = 0.65
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55,-30,0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 60.0
+	add_child(sun)
+	if use_bitmap: load_map()
+	else: generate_map()
+	build_world()
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color("587f91")
+	make_box(Vector3(15,-0.65,15),Vector3(160,0.1,160),water,false)
+	player = CharacterBody3D.new()
+	player.floor_snap_length = 0.15
+	add_child(player)
+	player.position = spawn
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1,1.333,1)
+	shape.shape = box
+	shape.position.y = 0.6665
+	player.add_child(shape)
+	sprite = Sprite3D.new()
+	sprite.position.y = 0.6665
+	sprite.pixel_size = 1.0/96.0
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sprite.hframes = 8
+	sprite.vframes = 8
+	var tex := load("res://assets/player.webp") as Texture2D if ResourceLoader.exists("res://assets/player.webp") else null
+	if tex != null: sprite.texture = tex
+	else:
+		sprite.hframes = 1
+		sprite.vframes = 1
+		var img := Image.create(96,128,false,Image.FORMAT_RGBA8)
+		img.fill(Color("d5c19a"))
+		sprite.texture = ImageTexture.create_from_image(img)
+	player.add_child(sprite)
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.current = true
+	add_child(camera)
+	update_camera()
+func make_box(at: Vector3, size: Vector3, mat: StandardMaterial3D, solid: bool = true) -> void:
+	var mesh := MeshInstance3D.new()
+	var geometry := BoxMesh.new()
+	geometry.size = size
+	mesh.mesh = geometry
+	mesh.material_override = mat
+	add_child(mesh)
+	mesh.position = at
+	if solid:
+		var body := StaticBody3D.new()
+		mesh.add_child(body)
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		collision.shape = shape
+		body.add_child(collision)
+func load_map() -> void:
+	var tex := load("res://maps/world.png") as Texture2D
+	if tex == null:
+		generate_map()
+		return
+	var img := tex.get_image()
+	for z in range(img.get_height()):
+		for x in range(img.get_width()):
+			var key := img.get_pixel(x,z).to_html(false)
+			var level: int = ["d8c297","86aa65","416c46","8b9665","8d8b86","edf1f3"].find(key)
+			if key == "52785c" or key == "ffffff": level = 0
+			if key == "88aa79": level = 1
+			if key == "d0c49a": level = 2
+			for dz in range(2):
+				for dx in range(2):
+					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = level*2
+			if key == "ffffff": spawn = Vector3(x+0.5,0.1,z+0.5)
+func generate_map() -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = 42817
+	noise.frequency = 0.13
+	for center in [Vector2i(16,16),Vector2i(46,16),Vector2i(76,16)]:
+		var c: Vector2i = center
+		for z in range(-13,14):
+			for x in range(-13,14):
+				var p := c+Vector2i(x,z)
+				var d := Vector2(x,z).length()/12.0
+				var n := noise.get_noise_2d(p.x,p.y)
+				if d < 1.0+n*0.18:
+					heights[p] = clampi(roundi((1.0-d)*10+n*3),0,10)
+	for x in range(12,81):
+		for z in range(14,19):
+			var p := Vector2i(x,z)
+			if heights.has(p): heights[p] = 0
+			else: heights[p] = -2
+	spawn = Vector3(8.25,0.1,8.25)
+func build_world() -> void:
+	for key in heights:
+		var p: Vector2i = key
+		var level: int = heights[p]
+		var x := (p.x+0.5)*CELL
+		var z := (p.y+0.5)*CELL
+		if level == -2:
+			make_box(Vector3(x,-0.0625,z),Vector3(CELL,0.125,CELL),materials[7])
+			continue
+		var top := level*CELL
+		var index := clampi(roundi(level*0.6),0,6)
+		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(CELL,top+0.6,CELL),materials[index])
+func update_camera() -> void:
+	var pitch := deg_to_rad(camera_angle)
+	camera.size = camera_size
+	var target := player.position+Vector3(0,0.5,0)
+	camera.position = target+Vector3(0,sin(pitch)*18,cos(pitch)*18)
+	camera.look_at(target,Vector3.UP)
 func _physics_process(dt: float) -> void:
- if Input.is_physical_key_pressed(KEY_R):
-  reset()
- var d := Vector2.ZERO
- if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): d.x += 1
- if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): d.x -= 1
- if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): d.y += 1
- if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): d.y -= 1
- running = Input.is_physical_key_pressed(KEY_SHIFT)
- var jump := Input.is_physical_key_pressed(KEY_SPACE)
- if jump and not jump_held and grounded:
-  vz = jump_speed
-  grounded = false
- jump_held = jump
- if p.is_equal_approx(target) and d != Vector2.ZERO:
-  target = p + d * STEP
-  target.y = maxf(target.y, 0.0)
-  facing = DIRS.find(d)
- moving = not p.is_equal_approx(target)
- p = p.move_toward(target, (run_speed if running else walk_speed)*dt)
- if grounded and not is_equal_approx(support(p,z),z):
-  grounded = false
- if not grounded:
-  var old_z := z
-  vz -= gravity*dt
-  z += vz*dt
-  if vz <= 0:
-   var landing := support(p,old_z)
-   if landing >= z:
-    z = landing
-    vz = 0.0
-    grounded = true
- if z < -160: reset()
- if moving: phase += dt * (12.0 if running else 8.0)
- else: phase = 0.0
- camera = camera.lerp(p, 1.0 - exp(-follow_rate * dt))
- wave_time += dt
- queue_redraw()
-
-func draw_ridge(rate: float, color: Color, spacing: float, amplitude: float, base: float) -> void:
- var points := PackedVector2Array([Vector2(0,horizon_y)])
- var offset := camera.x * rate * camera_zoom
- var first := floori(offset / spacing) - 1
- for i in range(first, first + ceili(960.0 / spacing) + 4):
-  var x := i * spacing - offset
-  var y := clampf(base + sin(float(i)*2.37)*amplitude, 0.0, float(horizon_y))
-  points.append(Vector2(x,y))
- points.append(Vector2(points[-1].x,horizon_y))
- points[0].x = points[1].x
- draw_colored_polygon(points,color)
-
-func _draw() -> void:
- var view := get_viewport_rect().size
- var horizon := float(horizon_y)
- draw_rect(Rect2(0,0,view.x,horizon),sky_color)
- draw_ridge(0.15,far_color,120.0,horizon*0.20,horizon*0.53)
- draw_ridge(0.40,near_color,86.0,horizon*0.13,horizon*0.82)
- draw_rect(Rect2(0,horizon,view.x,view.y-horizon),Color("315b70"))
- # Two ocean parallax layers, clipped by construction to below the horizon.
- for layer in range(2):
-  var rate := 0.28 if layer == 0 else 0.65
-  var spacing := 72.0 if layer == 0 else 112.0
-  var offset := camera * rate * camera_zoom
-  var tint := Color(0.55,0.79,0.84,0.22 if layer == 0 else 0.38)
-  for iy in range(-1,ceili(view.y/spacing)+2):
-   var yy := horizon + fposmod(float(iy)*spacing-offset.y,view.y-horizon)
-   if yy < horizon+5 or yy > view.y-5: continue
-   for ix in range(-1,ceili(view.x/spacing)+2):
-    var xx := fposmod(float(ix)*spacing-offset.x+sin(float(iy)*2.1)*30.0+wave_time*(5.0+layer*4.0),view.x+spacing)-spacing/2
-    draw_line(Vector2(xx,yy),Vector2(xx+18+layer*12,yy),tint,2.0)
- var origin := Vector2(view.x*0.5,horizon+(view.y-horizon)*0.56)-camera*camera_zoom
- # World geometry uses a separate transform; clip the horizon with a final sky pass.
- draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
- var visible := Rect2((Vector2(0,horizon)-origin)/camera_zoom,Vector2(view.x,view.y-horizon)/camera_zoom).grow(160)
- for height in [0,64,128]:
-  for y in range(maxi(0,floori(visible.position.y/TILE)),mini(map_size.y,ceili(visible.end.y/TILE))):
-   for x in range(maxi(0,floori(visible.position.x/TILE)),mini(map_size.x,ceili(visible.end.x/TILE))):
-    var cell := Vector2i(x,y)
-    if not cells.has(cell): continue
-    var key: String = cells[cell]
-    if height not in PALETTE[key]: continue
-    var r := Rect2(Vector2(cell*TILE)-Vector2(0,height),Vector2(TILE,TILE))
-    var col: Color = COLORS[height]
-    if key == "b58b58" or key == "d9a76a": col = Color("b58b58")
-    if height > 0: draw_rect(Rect2(r.position+Vector2(0,8),r.size),col.darkened(0.35))
-    draw_rect(r,col)
-    draw_rect(r,col.darkened(0.12),false,0.5)
- var floor_z := support(p,z)
- if floor_z > -1000:
-  draw_set_transform(origin+(p-Vector2(0,floor_z))*camera_zoom,0,Vector2(camera_zoom,camera_zoom*0.35))
-  draw_circle(Vector2.ZERO,12,Color(0,0,0,0.3))
-  draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
- var feet := p-Vector2(0,z)
- if sprite_sheet != null:
-  draw_texture_rect_region(sprite_sheet,Rect2(feet-Vector2(24,64),Vector2(48,64)),Rect2(Vector2(int(phase)%4*48,facing*64),Vector2(48,64)))
- else:
-  draw_rect(Rect2(feet-Vector2(10,34),Vector2(20,30)),Color("efc66c"))
-  draw_circle(feet-Vector2(0,39),9,Color("efc66c"))
-  draw_line(feet-Vector2(0,20),feet-Vector2(0,20)+DIRS[facing]*9,Color("473d30"),3)
- draw_set_transform(Vector2.ZERO)
- # Mask all world drawing above the fixed screen horizon.
- draw_rect(Rect2(0,0,view.x,horizon),sky_color)
- draw_ridge(0.15,far_color,120.0,horizon*0.20,horizon*0.53)
- draw_ridge(0.40,near_color,86.0,horizon*0.13,horizon*0.82)
- var font := ThemeDB.fallback_font
- draw_string(font,Vector2(16,25),"HEIGHTWALK | Z: %d | %s" % [roundi(z),"GROUND" if grounded else "AIR"],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
- draw_string(font,Vector2(16,view.y-16),"WASD / arrows: move   SHIFT: run   SPACE: jump   R: reset",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
+	var d := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_W): d.y -= 1
+	if Input.is_physical_key_pressed(KEY_S): d.y += 1
+	if Input.is_physical_key_pressed(KEY_A): d.x -= 1
+	if Input.is_physical_key_pressed(KEY_D): d.x += 1
+	var speed := 4.4 if Input.is_physical_key_pressed(KEY_SHIFT) else 2.8
+	var target := d.normalized()*speed
+	var rate := 32.0 if d == Vector2.ZERO else 24.0
+	player.velocity.x = move_toward(player.velocity.x,target.x,rate*dt)
+	player.velocity.z = move_toward(player.velocity.z,target.y,rate*dt)
+	if not player.is_on_floor(): player.velocity.y -= 12.0*dt
+	elif Input.is_physical_key_pressed(KEY_SPACE): player.velocity.y = 5.6
+	player.move_and_slide()
+	if player.position.y < -5 or Input.is_physical_key_pressed(KEY_R):
+		player.position = spawn
+		player.velocity = Vector3.ZERO
+	if sprite.hframes == 8:
+		if d != Vector2.ZERO:
+			facing = posmod(roundi(atan2(-d.x,d.y)/(PI/4.0)),8)
+			elapsed += dt*speed*3.0
+		sprite.frame = facing*8+(int(elapsed)%8 if d != Vector2.ZERO else 0)
+	update_camera()
