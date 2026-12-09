@@ -18,6 +18,12 @@ var spawn: Vector3 = Vector3(0,2,0)
 var elapsed: float = 0.0
 var facing: int = 0
 var shadow: MeshInstance3D
+var jump_held: bool = false
+var jump_buffer: float = 0.0
+var coyote: float = 0.0
+var camera_target: Vector3
+var previous_position: Vector3
+var current_position: Vector3
 func _ready() -> void:
 	for hex in PALETTE:
 		var mat := StandardMaterial3D.new()
@@ -44,7 +50,11 @@ func _ready() -> void:
 	water.albedo_color = Color("587f91")
 	make_box(Vector3(15,-0.65,15),Vector3(320,0.1,320),water,false)
 	player = CharacterBody3D.new()
-	player.floor_snap_length = 0.15
+	player.floor_snap_length = 0.12
+	player.safe_margin = 0.005
+	player.max_slides = 8
+	player.floor_constant_speed = true
+	player.floor_stop_on_slope = true
 	add_child(player)
 	player.position = spawn
 	var shape := CollisionShape3D.new()
@@ -77,6 +87,9 @@ func _ready() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.current = true
 	add_child(camera)
+	camera_target = player.position
+	previous_position = player.position
+	current_position = player.position
 	update_camera()
 func make_box(at: Vector3, size: Vector3, mat: StandardMaterial3D, solid: bool = true) -> void:
 	var mesh := MeshInstance3D.new()
@@ -137,18 +150,58 @@ func build_world() -> void:
 		var x := (p.x+0.5)*cell_size
 		var z := (p.y+0.5)*cell_size
 		if level == -2:
-			make_box(Vector3(x,-0.0625,z),Vector3(cell_size,0.125,cell_size),materials[7])
+			make_box(Vector3(x,-0.0625,z),Vector3(cell_size,0.125,cell_size),materials[7],false)
 			continue
 		var top := level*cell_size*height_ratio
 		var index := clampi(roundi(level*1.2),0,6)
-		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(cell_size,top+0.6,cell_size),materials[index])
+		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(cell_size,top+0.6,cell_size),materials[index],false)
+	build_merged_collision()
+func build_merged_collision() -> void:
+	var visited: Dictionary = {}
+	var body := StaticBody3D.new()
+	add_child(body)
+	for key in heights:
+		var p: Vector2i = key
+		if visited.has(p): continue
+		var level: int = heights[p]
+		var width: int = 1
+		var depth: int = 1
+		while heights.get(p+Vector2i(width,0),-999) == level and not visited.has(p+Vector2i(width,0)):
+			width += 1
+		while true:
+			var valid: bool = true
+			for x in range(width):
+				var q := p+Vector2i(x,depth)
+				if heights.get(q,-999) != level or visited.has(q):
+					valid = false
+					break
+			if not valid: break
+			depth += 1
+		for z in range(depth):
+			for x in range(width):
+				visited[p+Vector2i(x,z)] = true
+		var top: float = 0.0 if level == -2 else level*cell_size*height_ratio
+		var bottom: float = -0.125 if level == -2 else -0.6
+		var collider := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(width*cell_size,top-bottom,depth*cell_size)
+		collider.shape = box
+		collider.position = Vector3((p.x+width*0.5)*cell_size,(top+bottom)*0.5,(p.y+depth*0.5)*cell_size)
+		body.add_child(collider)
 func update_camera() -> void:
 	var pitch := deg_to_rad(camera_angle)
 	camera.size = camera_size
-	var target := player.position+Vector3(0,0.5,0)
+	var target := camera_target+Vector3(0,0.5,0)
 	camera.position = target+Vector3(0,sin(pitch)*18,cos(pitch)*18)
 	camera.look_at(target,Vector3.UP)
+func _process(dt: float) -> void:
+	if not is_instance_valid(player): return
+	var interpolated := previous_position.lerp(current_position,Engine.get_physics_interpolation_fraction())
+	camera_target = camera_target.lerp(interpolated,1.0-exp(-18.0*dt))
+	sprite.global_position = interpolated+Vector3(0,0.6665-sprite_foot_padding/96.0,0)
+	update_camera()
 func _physics_process(dt: float) -> void:
+	previous_position = current_position
 	var d := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W): d.y -= 1
 	if Input.is_physical_key_pressed(KEY_S): d.y += 1
@@ -159,22 +212,40 @@ func _physics_process(dt: float) -> void:
 	var rate := 32.0 if d == Vector2.ZERO else 24.0
 	player.velocity.x = move_toward(player.velocity.x,target.x,rate*dt)
 	player.velocity.z = move_toward(player.velocity.z,target.y,rate*dt)
-	if not player.is_on_floor(): player.velocity.y -= 12.0*dt
-	elif Input.is_physical_key_pressed(KEY_SPACE): player.velocity.y = 5.6
+	var pressed := Input.is_physical_key_pressed(KEY_SPACE)
+	if pressed and not jump_held: jump_buffer = 0.12
+	else: jump_buffer = maxf(0.0,jump_buffer-dt)
+	jump_held = pressed
+	if player.is_on_floor():
+		coyote = 0.10
+		player.velocity.y = 0.0
+	else:
+		coyote = maxf(0.0,coyote-dt)
+		player.velocity.y -= 12.0*dt
+	if jump_buffer > 0.0 and coyote > 0.0:
+		player.velocity.y = 5.6
+		jump_buffer = 0.0
+		coyote = 0.0
 	player.move_and_slide()
+	current_position = player.position
 	if player.position.y < -5 or Input.is_physical_key_pressed(KEY_R):
 		player.position = spawn
 		player.velocity = Vector3.ZERO
+		previous_position = spawn
+		current_position = spawn
+		camera_target = spawn
+		jump_buffer = 0.0
+		coyote = 0.0
 	if sprite.hframes == 8:
 		var motion := player.get_real_velocity()
 		var planar := Vector2(motion.x,motion.z)
-		var moving := planar.length() > 0.05
+		var moving := planar.length() > 0.15
+		if d.length_squared() > 0.0:
+			facing = posmod(roundi(atan2(-d.x,d.y)/(PI/4.0)),8)
 		if moving:
-			facing = posmod(roundi(atan2(-planar.x,planar.y)/(PI/4.0)),8)
 			if player.is_on_floor():
 				elapsed += dt*planar.length()*walk_frames_per_meter
 		else:
 			elapsed = 0.0
 		var row: int = direction_rows[facing] if direction_rows.size() == 8 else facing
 		sprite.frame = clampi(row,0,7)*8+(int(elapsed)%8 if moving else 0)
-	update_camera()
