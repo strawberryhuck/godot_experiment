@@ -2,7 +2,7 @@ extends RefCounted
 
 const Elevation = preload("res://scripts/elevation_physics.gd")
 const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vector2(0,-1), Vector2(1,-1), Vector2(1,0), Vector2(1,1)]
-const STEP := 16.0
+const STEP := 8.0
 const LAND_TOLERANCE := 8.0
 var p := Vector2.ZERO
 var target := Vector2.ZERO
