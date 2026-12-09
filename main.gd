@@ -25,6 +25,7 @@ var elapsed: float = 0.0
 var facing: int = 0
 var shadow: MeshInstance3D
 var jump_held: bool = false
+@export_range(0.0, 0.5, 0.05) var gamepad_deadzone: float = 0.2
 var jump_buffer: float = 0.0
 var coyote: float = 0.0
 var camera_target: Vector3
@@ -287,13 +288,24 @@ func _physics_process(dt: float) -> void:
 	if Input.is_physical_key_pressed(KEY_S): d.y += 1
 	if Input.is_physical_key_pressed(KEY_A): d.x -= 1
 	if Input.is_physical_key_pressed(KEY_D): d.x += 1
-	var speed := (4.4 if Input.is_physical_key_pressed(KEY_SHIFT) else 2.8)*player_scale
+	var sprint := Input.is_physical_key_pressed(KEY_SHIFT)
+	var jump := Input.is_physical_key_pressed(KEY_SPACE)
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty():
+		var pad: int = pads[0]
+		var stick := Vector2(Input.get_joy_axis(pad,JOY_AXIS_LEFT_X),Input.get_joy_axis(pad,JOY_AXIS_LEFT_Y))
+		var magnitude := stick.length()
+		if magnitude > gamepad_deadzone and d == Vector2.ZERO:
+			d = stick.normalized()*clampf((magnitude-gamepad_deadzone)/(1.0-gamepad_deadzone),0.0,1.0)
+		sprint = sprint or Input.is_joy_button_pressed(pad,JOY_BUTTON_B)
+		jump = jump or Input.is_joy_button_pressed(pad,JOY_BUTTON_A)
+	var speed := (4.4 if sprint else 2.8)*player_scale
 	if swimming: speed *= 0.5
-	var target := d.normalized()*speed
+	var target := d.limit_length(1.0)*speed
 	var rate := (32.0 if d == Vector2.ZERO else 24.0)*player_scale
 	player.velocity.x = move_toward(player.velocity.x,target.x,rate*dt)
 	player.velocity.z = move_toward(player.velocity.z,target.y,rate*dt)
-	var pressed := Input.is_physical_key_pressed(KEY_SPACE)
+	var pressed := jump
 	if pressed and not jump_held: jump_buffer = 0.12
 	else: jump_buffer = maxf(0.0,jump_buffer-dt)
 	jump_held = pressed
