@@ -120,15 +120,42 @@ func _draw() -> void:
 	draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
 	var radius_x := ceili(view.x/(voxel_pixels*camera_zoom))+2
 	var radius_y := ceili(view.y/(voxel_pixels*projection.skew*camera_zoom))+7
-	var drawn := false
 	for y in range(floori(camera.y)-radius_y,ceili(camera.y)+radius_y):
-		if not drawn and float(y)+0.5 > player.p.y:
-			draw_actor()
-			drawn = true
 		draw_cached_row(y,radius_x)
-	if not drawn: draw_actor()
+	draw_actor()
+	draw_actor_occluders()
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(Rect2(0,0,view.x,horizon),sky_color)
 	draw_ridge(0.15,far_color,120.0,horizon*0.20,horizon*0.53)
 	draw_ridge(0.40,near_color,86.0,horizon*0.13,horizon*0.82)
 	draw_string(ThemeDB.fallback_font,Vector2(16,25),"HEIGHTWALK | FPS: %d | Z: %.2f m" % [Engine.get_frames_per_second(),player.z],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
+
+# Supporting and lower surfaces never paint over the actor.
+# Only higher geometry on the camera-facing side can occlude it.
+func draw_actor_occluders() -> void:
+	var feet := projection.project(player.p,player.z)
+	var body := Rect2(feet-Vector2(voxel_pixels/2,player_height),Vector2(voxel_pixels,player_height))
+	var size := Vector2(voxel_pixels,voxel_pixels*projection.skew)
+	for y in range(floori(player.p.y),ceili(player.p.y)+7):
+		if float(y+1) <= player.p.y: continue
+		for entry in rows.get(y,[]):
+			var cell: Vector2i = entry[0]
+			var level: int = entry[1]
+			var bridge: bool = entry[2]
+			if float(level) <= player.z+0.0001: continue
+			if absf(float(cell.x)+0.5-player.p.x) > 1.5: continue
+			var pos := projection.project(Vector2(cell),level)
+			var col := Color("b58b58") if bridge else Color(World.COLORS[level])
+			if not bridge:
+				var neighbor: int = world.land.get(cell+Vector2i.DOWN,-1)
+				for h in range(maxi(0,neighbor+1),level+1):
+					var face := Rect2(projection.project(Vector2(cell)+Vector2(0,1),h),size)
+					if face.intersects(body):
+						draw_rect(face,Color(World.COLORS[h]).darkened(0.32))
+			else:
+				var slab := Rect2(pos+Vector2(0,size.y),Vector2(size.x,size.y*0.12))
+				if slab.intersects(body): draw_rect(slab,col.darkened(0.35))
+			var top := Rect2(pos,size)
+			if top.intersects(body):
+				draw_rect(top,col)
+				draw_rect(top,col.darkened(0.12),false,1.0)
