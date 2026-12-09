@@ -1,6 +1,6 @@
 {
-  "last_node_id": 18,
-  "last_link_id": 22,
+  "last_node_id": 20,
+  "last_link_id": 24,
   "nodes": [
     {
       "id": 1,
@@ -23,7 +23,8 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            1
+            23,
+            24
           ],
           "slot_index": 0
         }
@@ -107,223 +108,9 @@
       ]
     },
     {
-      "id": 4,
-      "type": "LoadImage",
-      "title": "01 — Face reference only",
-      "pos": [
-        0,
-        630
-      ],
-      "size": [
-        320,
-        340
-      ],
-      "flags": {},
-      "order": 3,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            5
-          ],
-          "slot_index": 0
-        },
-        {
-          "name": "MASK",
-          "type": "MASK",
-          "links": [],
-          "slot_index": 1
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "LoadImage"
-      },
-      "widgets_values": [
-        "SELECT_REFERENCE.png",
-        "image"
-      ]
-    },
-    {
-      "id": 5,
-      "type": "ChromaPulidFluxModelLoader",
-      "title": "PuLID weights",
-      "pos": [
-        360,
-        0
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 4,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "PULIDFLUX",
-          "type": "PULIDFLUX",
-          "links": [
-            2
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "ChromaPulidFluxModelLoader"
-      },
-      "widgets_values": [
-        "pulid_flux_v0.9.1.safetensors"
-      ]
-    },
-    {
-      "id": 6,
-      "type": "ChromaPulidFluxEvaClipLoader",
-      "title": "EVA encoder",
-      "pos": [
-        360,
-        210
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 5,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "EVA_CLIP",
-          "type": "EVA_CLIP",
-          "links": [
-            3
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "ChromaPulidFluxEvaClipLoader"
-      },
-      "widgets_values": []
-    },
-    {
-      "id": 7,
-      "type": "ChromaPulidFluxInsightFaceLoader",
-      "title": "Face analysis (CPU)",
-      "pos": [
-        360,
-        420
-      ],
-      "size": [
-        320,
-        180
-      ],
-      "flags": {},
-      "order": 6,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "FACEANALYSIS",
-          "type": "FACEANALYSIS",
-          "links": [
-            4
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "ChromaPulidFluxInsightFaceLoader"
-      },
-      "widgets_values": [
-        "CPU"
-      ]
-    },
-    {
-      "id": 8,
-      "type": "ChromapplyPulidFlux",
-      "title": "02 — Identity strength (0.85)",
-      "pos": [
-        740,
-        0
-      ],
-      "size": [
-        340,
-        340
-      ],
-      "flags": {},
-      "order": 7,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "model",
-          "type": "MODEL",
-          "link": 1
-        },
-        {
-          "name": "pulid_flux",
-          "type": "PULIDFLUX",
-          "link": 2
-        },
-        {
-          "name": "eva_clip",
-          "type": "EVA_CLIP",
-          "link": 3
-        },
-        {
-          "name": "face_analysis",
-          "type": "FACEANALYSIS",
-          "link": 4
-        },
-        {
-          "name": "image",
-          "type": "IMAGE",
-          "link": 5
-        },
-        {
-          "name": "attn_mask",
-          "type": "MASK",
-          "link": null
-        },
-        {
-          "name": "prior_image",
-          "type": "IMAGE",
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "name": "MODEL",
-          "type": "MODEL",
-          "links": [
-            8,
-            16
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "ChromapplyPulidFlux"
-      },
-      "widgets_values": [
-        0.85,
-        0,
-        1,
-        "mean",
-        1,
-        0,
-        1000,
-        true
-      ]
-    },
-    {
       "id": 9,
       "type": "CLIPTextEncode",
-      "title": "03 — Character appearance",
+      "title": "Appearance — edit to match reference",
       "pos": [
         740,
         400
@@ -333,7 +120,7 @@
         300
       ],
       "flags": {},
-      "order": 8,
+      "order": 3,
       "mode": 0,
       "inputs": [
         {
@@ -357,7 +144,7 @@
         "Node name for S&R": "CLIPTextEncode"
       },
       "widgets_values": [
-        "Photorealistic full-length studio photograph of one adult person, age 30, approximately 170 cm tall, medium body build, modest muscular definition, facial appearance consistent with identity reference. Plain fitted T-shirt, straight-leg trousers, casual shoes. Strict symmetrical front-facing T-pose, both arms extended horizontally at shoulder height, elbows straight, palms facing down, legs straight, feet slightly apart. Entire body including fingertips and shoes visible with generous margins. Neutral gray seamless background, soft even lighting, realistic skin and fabric, sharp natural detail, eye-level straight-on camera, minimal perspective distortion."
+        "Photorealistic full-length studio photograph of one adult person, age 30, approximately 170 cm tall, medium body build, modest muscular definition, natural realistic facial appearance. Plain fitted T-shirt, straight-leg trousers, casual shoes. Strict symmetrical front-facing T-pose, both arms extended horizontally at shoulder height, elbows straight, palms facing down, legs straight, feet slightly apart. Entire body including fingertips and shoes visible with generous margins. Neutral gray seamless background, soft even lighting, realistic skin and fabric, sharp natural detail, eye-level straight-on camera, minimal perspective distortion."
       ]
     },
     {
@@ -373,7 +160,7 @@
         180
       ],
       "flags": {},
-      "order": 9,
+      "order": 4,
       "mode": 0,
       "inputs": [
         {
@@ -413,7 +200,7 @@
         180
       ],
       "flags": {},
-      "order": 10,
+      "order": 5,
       "mode": 0,
       "inputs": [],
       "outputs": [
@@ -438,7 +225,7 @@
     {
       "id": 12,
       "type": "KSampler",
-      "title": "Stage 1 — Generate pose and likeness",
+      "title": "Stage 1 — Generate T-pose",
       "pos": [
         1220,
         230
@@ -448,13 +235,13 @@
         300
       ],
       "flags": {},
-      "order": 11,
+      "order": 6,
       "mode": 0,
       "inputs": [
         {
           "name": "model",
           "type": "MODEL",
-          "link": 8
+          "link": 23
         },
         {
           "name": "positive",
@@ -509,7 +296,7 @@
         180
       ],
       "flags": {},
-      "order": 12,
+      "order": 7,
       "mode": 0,
       "inputs": [
         {
@@ -551,7 +338,7 @@
         380
       ],
       "flags": {},
-      "order": 13,
+      "order": 8,
       "mode": 0,
       "inputs": [
         {
@@ -579,7 +366,7 @@
         180
       ],
       "flags": {},
-      "order": 14,
+      "order": 9,
       "mode": 0,
       "inputs": [
         {
@@ -621,13 +408,13 @@
         300
       ],
       "flags": {},
-      "order": 15,
+      "order": 10,
       "mode": 0,
       "inputs": [
         {
           "name": "model",
           "type": "MODEL",
-          "link": 16
+          "link": 24
         },
         {
           "name": "positive",
@@ -681,7 +468,7 @@
         180
       ],
       "flags": {},
-      "order": 16,
+      "order": 11,
       "mode": 0,
       "inputs": [
         {
@@ -723,7 +510,7 @@
         420
       ],
       "flags": {},
-      "order": 17,
+      "order": 12,
       "mode": 0,
       "inputs": [
         {
@@ -739,49 +526,33 @@
       "widgets_values": [
         "Chroma/character_creator"
       ]
+    },
+    {
+      "id": 20,
+      "type": "Note",
+      "title": "Likeness pass instructions",
+      "pos": [
+        360,
+        650
+      ],
+      "size": [
+        340,
+        260
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "Note"
+      },
+      "widgets_values": [
+        "Stage 1 and 2 generate a new body and refine it. For likeness, save the result, load it into the separate chroma_face_refinement.json workflow, and use a tightly cropped face reference. No identity adapter or automatic face detection. Pose is prompt-guided."
+      ]
     }
   ],
   "links": [
-    [
-      1,
-      1,
-      0,
-      8,
-      0,
-      "MODEL"
-    ],
-    [
-      2,
-      5,
-      0,
-      8,
-      1,
-      "PULIDFLUX"
-    ],
-    [
-      3,
-      6,
-      0,
-      8,
-      2,
-      "EVA_CLIP"
-    ],
-    [
-      4,
-      7,
-      0,
-      8,
-      3,
-      "FACEANALYSIS"
-    ],
-    [
-      5,
-      4,
-      0,
-      8,
-      4,
-      "IMAGE"
-    ],
     [
       6,
       2,
@@ -797,14 +568,6 @@
       10,
       0,
       "CLIP"
-    ],
-    [
-      8,
-      8,
-      0,
-      12,
-      0,
-      "MODEL"
     ],
     [
       9,
@@ -861,14 +624,6 @@
       15,
       0,
       "LATENT"
-    ],
-    [
-      16,
-      8,
-      0,
-      16,
-      0,
-      "MODEL"
     ],
     [
       17,
@@ -917,6 +672,22 @@
       18,
       0,
       "IMAGE"
+    ],
+    [
+      23,
+      1,
+      0,
+      12,
+      0,
+      "MODEL"
+    ],
+    [
+      24,
+      1,
+      0,
+      16,
+      0,
+      "MODEL"
     ]
   ],
   "groups": [],
