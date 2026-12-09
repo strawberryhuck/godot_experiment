@@ -181,9 +181,9 @@
         "Node name for S&R": "CLIPTextEncode"
       },
       "widgets_values": [
-        "Single full-body game character sprite, matching the reference character identity, hair, clothing and colors. Strict front-facing south view, straight-on orthographic projection, no perspective. Symmetrical T-pose, arms extended horizontally, legs straight, hands and feet fully visible. Centered entire silhouette with clear margins. Crisp low-resolution pixel art, limited palette, hard pixel edges, flat lighting, thin white outline. Solid uniform magenta background, no ground or cast shadow. Exactly one character, no panels or text.\n\nAppearance additions: "
+        "A single high-resolution professional full-length studio photograph of the same person as the input photograph. Preserve their recognizable facial features, skin tone, hairstyle, hair color, age appearance, body proportions, clothing, footwear and accessories. Change only the pose and studio framing. The person stands upright facing the camera directly, head level, shoulders square, both arms extended horizontally at shoulder height in a symmetrical T-pose, elbows straight, hands relaxed and visible, legs straight and feet slightly apart. Entire body visible from top of head to soles, both fingertips inside frame with generous margins. Camera centered at mid-body height, distant camera with long focal length, minimal perspective distortion, no tilt. Neutral seamless light gray studio background, soft even diffuse lighting, natural skin texture, realistic fabric texture, sharp focus throughout, accurate anatomy, realistic photographic detail. One photograph, one person.\n\nOptional appearance changes: "
       ],
-      "title": "02 — Technical prompt + appearance additions"
+      "title": "02 — Photographic T-pose instructions"
     },
     {
       "id": 7,
@@ -220,7 +220,7 @@
         "Node name for S&R": "CLIPTextEncode"
       },
       "widgets_values": [
-        "painting, photorealism, gradients, soft edges, perspective, angled view, cropped limbs, bent arms, extra limbs, multiple characters, scenery, shadows, text, magenta clothing"
+        "illustration, pixel art, sprite, cartoon, CGI, plastic skin, beauty filter, altered identity, different clothing, distorted anatomy, extra fingers, missing fingers, extra limbs, bent elbows, lowered arms, cropped head, cropped hands, cropped feet, multiple people, collage, text, watermark, dramatic shadows, wide-angle distortion, blur"
       ],
       "title": "03 — Negative prompt"
     },
@@ -260,11 +260,11 @@
       },
       "widgets_values": [
         "lanczos",
-        576,
-        768,
-        "center"
+        1024,
+        1024,
+        "disabled"
       ],
-      "title": "Working canvas — 576 × 768"
+      "title": "High-resolution square canvas (wide T-pose)"
     },
     {
       "id": 9,
@@ -360,13 +360,13 @@
       "widgets_values": [
         184023,
         "fixed",
-        30,
+        40,
         4,
         "euler",
         "simple",
-        0.8
+        0.7
       ],
-      "title": "Chroma img2img — fixed seed"
+      "title": "Chroma photographic img2img"
     },
     {
       "id": 11,
@@ -399,7 +399,8 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            18
+            19,
+            20
           ],
           "slot_index": 0
         }
@@ -413,12 +414,12 @@
       "id": 16,
       "type": "SaveImage",
       "pos": [
-        2020,
+        1620,
         0
       ],
       "size": [
-        330,
-        160
+        420,
+        380
       ],
       "flags": {},
       "order": 14,
@@ -435,20 +436,20 @@
         "Node name for S&R": "SaveImage"
       },
       "widgets_values": [
-        "Nede/tpose_cell"
+        "Nede/tpose_photo"
       ],
-      "title": "Save single RGB sprite"
+      "title": "Save full-resolution photograph"
     },
     {
       "id": 17,
       "type": "PreviewImage",
       "pos": [
-        2020,
-        240
+        1620,
+        420
       ],
       "size": [
-        330,
-        160
+        420,
+        380
       ],
       "flags": {},
       "order": 15,
@@ -465,50 +466,7 @@
         "Node name for S&R": "PreviewImage"
       },
       "widgets_values": [],
-      "title": "Preview single sprite"
-    },
-    {
-      "id": 18,
-      "type": "ImageScale",
-      "pos": [
-        1620,
-        0
-      ],
-      "size": [
-        320,
-        160
-      ],
-      "flags": {},
-      "order": 11,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "image",
-          "type": "IMAGE",
-          "link": 18
-        }
-      ],
-      "outputs": [
-        {
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "links": [
-            19,
-            20
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "ImageScale"
-      },
-      "widgets_values": [
-        "nearest-exact",
-        96,
-        128,
-        "disabled"
-      ],
-      "title": "Single sprite — 96 × 128"
+      "title": "Preview photograph"
     }
   ],
   "links": [
@@ -601,16 +559,8 @@
       "VAE"
     ],
     [
-      18,
-      11,
-      0,
-      18,
-      0,
-      "IMAGE"
-    ],
-    [
       19,
-      18,
+      11,
       0,
       16,
       0,
@@ -618,7 +568,7 @@
     ],
     [
       20,
-      18,
+      11,
       0,
       17,
       0,
