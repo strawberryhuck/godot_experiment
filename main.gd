@@ -16,13 +16,14 @@ const PlayerAnimation = preload("res://scripts/player_animation.gd")
 var player := Controller.new()
 var animation := PlayerAnimation.new()
 @export var movement_test := false
+@export var migrate_legacy_bridges := true
 const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vector2(0,-1), Vector2(1,-1), Vector2(1,0), Vector2(1,1)]
 @export_file("*.png") var map_path := "res://maps/world.png"
 @export_range(0.75, 2.5, 0.05) var camera_zoom := 1.5
 @export var follow_rate := 7.0
 const TILE := 16
-const PALETTE := {"52785c":[0], "88aa79":[0,64], "d0c49a":[0,64,128], "b58b58":[0], "d9a76a":[64,128], "709c9b":[64], "ffffff":[0]}
-const COLORS := {0:Color("52785c"),64:Color("88aa79"),128:Color("d0c49a")}
+const PALETTE := {"52785c":[0], "88aa79":[0,64], "d0c49a":[0,64,128], "b58b58":[0], "c69a60":[64], "d9a76a":[128], "edbd85":[192], "709c9b":[64], "ffffff":[0]}
+const COLORS := {0:Color("52785c"),64:Color("88aa79"),128:Color("d0c49a"),192:Color("e8d9ba")}
 var cells: Dictionary = {}
 var map_size := Vector2i.ZERO
 var spawn := Vector2(272,784)
@@ -36,6 +37,8 @@ func _ready() -> void:
 		load_test_world()
 	else:
 		load_world()
+	if migrate_legacy_bridges and not movement_test:
+		upgrade_legacy_bridges()
 	build_terrain_cache()
 	reset()
 	camera = player.p
@@ -54,8 +57,8 @@ func load_test_world() -> void:
 		for x in range(4,20):
 			cells[Vector2i(x,y)] = "52785c" if x < 12 else "88aa79"
 	for x in range(20,28):
-		cells[Vector2i(x,14)] = "b58b58"
-		cells[Vector2i(x,15)] = "b58b58"
+		cells[Vector2i(x,14)] = "c69a60"
+		cells[Vector2i(x,15)] = "c69a60"
 	for y in range(8,22):
 		for x in range(28,42):
 			cells[Vector2i(x,y)] = "88aa79" if x < 34 else "d0c49a"
@@ -99,6 +102,33 @@ func load_world() -> void:
 				spawn = Vector2(cell*TILE)+Vector2(TILE/2.0,TILE/2.0)
 				break
 
+# Legacy brown bridge components inherit the lowest adjacent solid top.
+# Disable migration for maps authored with explicit bridge colors.
+func upgrade_legacy_bridges() -> void:
+	var visited: Dictionary = {}
+	for cell in cells:
+		if cells[cell] != "b58b58" or visited.has(cell):
+			continue
+		var pending: Array = [cell]
+		var component: Array = []
+		var level := 192
+		visited[cell] = true
+		while not pending.is_empty():
+			var current: Vector2i = pending.pop_back()
+			component.append(current)
+			for offset in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+				var neighbor: Vector2i = current + offset
+				var key: String = cells.get(neighbor,"")
+				if key == "b58b58":
+					if not visited.has(neighbor):
+						visited[neighbor] = true
+						pending.append(neighbor)
+				elif key in ["52785c","ffffff","88aa79","d0c49a"]:
+					level = mini(level,int(PALETTE[key].back()))
+		if level == 64 or level == 128:
+			for member in component:
+				cells[member] = "c69a60" if level == 64 else "d9a76a"
+
 func support(at: Vector2, ceiling: float) -> float:
 	var cell := Vector2i(floori(at.x/TILE),floori(at.y/TILE))
 	if not cells.has(cell): return -10000.0
@@ -131,7 +161,7 @@ func build_terrain_cache() -> void:
 	terrain_chunks.clear()
 	var started := Time.get_ticks_msec()
 	var side := CHUNK * TILE
-	for height in [0,64,128]:
+	for height in [0,64,128,192]:
 		for cy in range(ceili(float(map_size.y)/CHUNK)):
 			for cx in range(ceili(float(map_size.x)/CHUNK)):
 				var img: Image = null
@@ -147,7 +177,7 @@ func build_terrain_cache() -> void:
 							img = Image.create(side,side+8,false,Image.FORMAT_RGBA8)
 							img.fill(Color(0,0,0,0))
 						var col: Color = COLORS[height]
-						if key == "b58b58" or key == "d9a76a":
+						if key in ["b58b58","c69a60","d9a76a","edbd85"]:
 							col = Color("b58b58")
 						var local := Vector2i((x-cx*CHUNK)*TILE,(y-cy*CHUNK)*TILE)
 						if height > 0:
@@ -191,16 +221,12 @@ func _draw() -> void:
 	# World geometry uses a separate transform; clip the horizon with a final sky pass.
 	draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
 	var visible := Rect2((Vector2(0,horizon)-origin)/camera_zoom,Vector2(view.x,view.y-horizon)/camera_zoom).grow(160)
-	var actor_drawn := false
-	for height in [0,64,128]:
-		if not actor_drawn and maxf(player.z,0.0) < float(height):
-			draw_player(origin)
-			actor_drawn = true
+	for height in [0,64,128,192]:
 		for chunk in terrain_chunks:
 			if chunk.height == height and visible.intersects(chunk.rect):
 				draw_texture(chunk.texture,chunk.rect.position)
-	if not actor_drawn:
-		draw_player(origin)
+	# Keep the placeholder readable until true depth/occlusion is implemented.
+	draw_player(origin)
 	draw_set_transform(Vector2.ZERO)
 	# Mask all world drawing above the fixed screen horizon.
 	draw_rect(Rect2(0,0,view.x,horizon),sky_color)
