@@ -25,6 +25,10 @@ var idle_texture: Texture2D
 var playing_idle: bool = false
 var playing_run: bool = false
 var run_texture: Texture2D
+var special_textures: Dictionary = {}
+var special_rows: Dictionary = {"Jump": [0,1,2,3,4,5,6,7], "Fall": [0,1,2,3,4,5,6,7], "Swim": [0,1,2,3,4,5,6,7]}
+var animation_state: String = "Walk"
+var special_fps: float = 8.0
 var run_direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
 var run_frames_per_meter: float = 3.0
 var attributes: Dictionary = {"strength": 1.0, "endurance": 1.0}
@@ -60,11 +64,18 @@ func initialize() -> void:
 		var run := load("res://art/run_v001.png") as Texture2D if ResourceLoader.exists("res://art/run_v001.png") else null
 		if run != null and run.get_width() == 768 and run.get_height() == 1024:
 			run_texture = run
+		for state in ["Jump", "Fall", "Swim"]:
+			var path := "res://art/%s_v001.png" % state.to_lower()
+			if ResourceLoader.exists(path):
+				var atlas := load(path) as Texture2D
+				if atlas != null and atlas.get_width() == 768 and atlas.get_height() == 1024:
+					special_textures[state] = atlas
 		var idle := load("res://art/idle_v001.png") as Texture2D
 		if idle != null and idle.get_width() == 768 and idle.get_height() == 1024:
 			idle_texture = idle
 			sprite.texture = idle_texture
 			playing_idle = true
+			animation_state = "Idle"
 	else:
 		sprite.hframes = 1
 		sprite.vframes = 1
@@ -131,22 +142,32 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 		var moving := planar.length() > 0.15
 		# Ignore tiny stick noise and preserve facing across animation transitions.
 		facing = resolve_facing(d, facing)
-		var idle_now := not moving and is_on_floor() and not swimming and idle_texture != null
-		var run_now := sprint and d.length() > FACING_DEADZONE and moving and not swimming and run_texture != null
-		if idle_now != playing_idle or run_now != playing_run:
-			playing_idle = idle_now
-			playing_run = run_now
+		var next_state := "Walk"
+		if swimming:
+			next_state = "Swim"
+		elif not is_on_floor() and not stepped and (velocity.y > 0.1 or coyote <= 0.0):
+			next_state = "Jump" if velocity.y > 0.1 else "Fall"
+		elif not moving and idle_texture != null:
+			next_state = "Idle"
+		elif moving and sprint and d.length() > FACING_DEADZONE and run_texture != null:
+			next_state = "Run"
+		if next_state in ["Jump", "Fall", "Swim"] and not special_textures.has(next_state):
+			next_state = "Walk"
+		if next_state != animation_state:
+			animation_state = next_state
 			elapsed = 0.0
-			sprite.texture = idle_texture if playing_idle else (run_texture if playing_run else walk_texture)
-		if playing_idle:
-			elapsed = fmod(elapsed + dt * idle_fps, 8.0)
+			playing_idle = next_state == "Idle"
+			playing_run = next_state == "Run"
+			sprite.texture = special_textures.get(next_state, idle_texture if playing_idle else (run_texture if playing_run else walk_texture))
+		if animation_state == "Jump":
+			elapsed = minf(7.0, elapsed + dt * special_fps)
+		elif animation_state in ["Fall", "Swim", "Idle"]:
+			elapsed = fmod(elapsed + dt * (idle_fps if playing_idle else special_fps), 8.0)
 		elif moving:
-			if is_on_floor() or stepped or playing_run:
-				elapsed += dt*planar.length()*(run_frames_per_meter if playing_run else walk_frames_per_meter)/player_scale
+			elapsed = fmod(elapsed + dt * planar.length() * (run_frames_per_meter if playing_run else walk_frames_per_meter) / player_scale, 8.0)
 		else:
 			elapsed = 0.0
-		var row: int = animation_row()
-		sprite.frame = clampi(row,0,7)*8+(int(elapsed)%8 if moving or playing_idle else 0)
+		sprite.frame = animation_row() * 8 + int(elapsed)
 
 	activity = "Swimming" if swimming else ("Airborne" if not is_on_floor() else ("Sprinting" if sprint and d.length() > 0.0 else ("Walking" if d.length() > 0.0 else "Idle")))
 	if d.length() > 0.0:
@@ -163,7 +184,7 @@ static func resolve_facing(direction: Vector2, previous: int) -> int:
 		return previous
 	return posmod(roundi(atan2(-direction.x, direction.y) / (PI / 4.0)), 8)
 func animation_row() -> int:
-	var rows: Array[int] = idle_direction_rows if playing_idle else (run_direction_rows if playing_run else direction_rows)
+	var rows: Array = special_rows.get(animation_state, idle_direction_rows if playing_idle else (run_direction_rows if playing_run else direction_rows))
 	return clampi(rows[facing], 0, 7) if rows.size() == 8 else facing
 
 func step_height(sprint: bool) -> float:

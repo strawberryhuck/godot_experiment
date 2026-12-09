@@ -25,6 +25,11 @@ func _initialize() -> void:
 		assert(a.animation_row() == i)
 	assert(is_equal_approx(a.step_height(false), 0.5))
 	assert(is_equal_approx(a.step_height(true), 1.0))
+	for state in ["Jump", "Fall", "Swim"]:
+		a.animation_state = state
+		for i in range(8):
+			a.facing = i
+			assert(a.animation_row() == i)
 	a.free()
 	b.free()
 	print("Actor state and command smoke tests passed")
