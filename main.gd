@@ -8,7 +8,9 @@ var swimming: bool = false
 const WATER_Y: float = -0.6
 @export_range(0.0, 1.0, 0.05) var ambient_energy: float = 0.35
 @export var camera_angle: float = 60.0
-@export var camera_size: float = 12.0
+@export var camera_size: float = 28.0
+@export var camera_zoom_min: float = 8.0
+@export var camera_zoom_max: float = 80.0
 @export var use_bitmap: bool = false
 @export var walk_frames_per_meter: float = 3.0
 @export var sprite_foot_padding: float = 7.0
@@ -90,6 +92,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.current = true
+	camera.size = camera_size
 	add_child(camera)
 	camera_target = player.position
 	previous_position = player.position
@@ -221,12 +224,23 @@ func build_merged_collision() -> void:
 		body.add_child(collider)
 func update_camera() -> void:
 	var pitch := deg_to_rad(camera_angle)
-	camera.size = camera_size
 	var target := camera_target+Vector3(0,0.5*player_scale,0)
 	camera.position = target+Vector3(0,sin(pitch)*18,cos(pitch)*18)
 	camera.look_at(target,Vector3.UP)
+func _unhandled_input(event: InputEvent) -> void:
+	var zoom_factor: float = 1.0
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP: zoom_factor = 1.0/1.15
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN: zoom_factor = 1.15
+	elif event is InputEventKey and event.pressed:
+		if event.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD]: zoom_factor = 1.0/1.15
+		elif event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]: zoom_factor = 1.15
+	if zoom_factor != 1.0:
+		camera_size = clampf(camera_size*zoom_factor,camera_zoom_min,camera_zoom_max)
+		get_viewport().set_input_as_handled()
 func _process(dt: float) -> void:
 	if not is_instance_valid(player): return
+	camera.size = lerpf(camera.size,camera_size,1.0-exp(-15.0*dt))
 	var interpolated := previous_position.lerp(current_position,Engine.get_physics_interpolation_fraction())
 	camera_target = camera_target.lerp(interpolated,1.0-exp(-18.0*dt))
 	var visual_height := (0.6665-sprite_foot_padding/96.0)*player_scale
