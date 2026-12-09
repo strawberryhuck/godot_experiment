@@ -21,7 +21,7 @@ const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vecto
 @export_range(0.75, 2.5, 0.05) var camera_zoom := 1.5
 @export var follow_rate := 7.0
 const TILE := 32
-const PALETTE := {"52785c":[0], "88aa79":[0,64], "d0c49a":[0,64,128], "b58b58":[64], "d9a76a":[64,128], "709c9b":[64], "ffffff":[0]}
+const PALETTE := {"52785c":[0], "88aa79":[0,64], "d0c49a":[0,64,128], "b58b58":[0], "d9a76a":[64,128], "709c9b":[64], "ffffff":[0]}
 const COLORS := {0:Color("52785c"),64:Color("88aa79"),128:Color("d0c49a")}
 var cells: Dictionary = {}
 var map_size := Vector2i.ZERO
@@ -39,8 +39,8 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if sprite_sheet == null and ResourceLoader.exists("res://art/player.png"):
 		sprite_sheet = load("res://art/player.png")
-	if sprite_sheet != null and sprite_sheet.get_size() != Vector2(192,512):
-		push_warning("Expected a 192 x 512 sprite sheet; using placeholder.")
+	if sprite_sheet != null and sprite_sheet.get_size() != Vector2(384,1024):
+		push_warning("Expected a 384 x 1024 sprite sheet; using placeholder.")
 		sprite_sheet = null
 
 func load_test_world() -> void:
@@ -167,7 +167,7 @@ func _draw() -> void:
 				if key == "b58b58" or key == "d9a76a": col = Color("b58b58")
 				commands.append({"depth": float((y+1)*TILE-height), "height": height, "rect": r, "color": col, "actor": false})
 	var feet := player.p-Vector2(0,player.z)
-	commands.append({"depth": feet.y, "height": player.z, "actor": true})
+	commands.append({"depth": feet.y, "height": maxf(player.z,0.0), "actor": true})
 	commands.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
 		if is_equal_approx(float(a.height),float(b.height)) and a.actor != b.actor:
 			return not a.actor
@@ -192,26 +192,12 @@ func _draw() -> void:
 	draw_string(font,Vector2(16,25),"HEIGHTWALK | Z: %d | %s" % [roundi(player.z),"SWIM" if player.swimming else ("GROUND" if player.grounded else "AIR")],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
 	draw_string(font,Vector2(16,view.y-16),"WASD / arrows: move   SHIFT: run   SPACE: jump   R: reset",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
 
-func draw_player(origin: Vector2) -> void:
-	var floor_z := support(player.p,player.z)
-	if floor_z > -1000:
-		draw_set_transform(origin+(player.p-Vector2(0,floor_z))*camera_zoom,0,Vector2(camera_zoom,camera_zoom*0.35))
-		draw_circle(Vector2.ZERO,12,Color(0,0,0,0.3))
-		draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
+func draw_player(_origin: Vector2) -> void:
 	var feet := player.p-Vector2(0,player.z)
+	var body := Rect2(feet-Vector2(48,128),Vector2(96,128))
 	if player.swimming:
 		var bob := sin(wave_time * 4.0) * 3.0
-		draw_arc(player.p, 13.0 + sin(wave_time * 4.0) * 2.0, 0.0, TAU, 24, Color("92c4cd"), 1.5)
-		if sprite_sheet != null:
-			var region := animation.region(player.facing)
-			region.size.y = 32.0
-			draw_texture_rect_region(sprite_sheet, Rect2(player.p + Vector2(-24,-28+bob), Vector2(48,32)), region)
-		else:
-			draw_circle(player.p + Vector2(0,-9+bob),9,Color("efc66c"))
-		return
-	if sprite_sheet != null:
-		draw_texture_rect_region(sprite_sheet,Rect2(feet-Vector2(24,64),PlayerAnimation.FRAME),animation.region(player.facing))
-	else:
-		draw_rect(Rect2(feet-Vector2(10,34),Vector2(20,30)),Color("efc66c"))
-		draw_circle(feet-Vector2(0,39),9,Color("efc66c"))
-		draw_line(feet-Vector2(0,20),feet-Vector2(0,20)+DIRS[player.facing]*9,Color("473d30"),3)
+		body = Rect2(player.p+Vector2(-48,-48+bob),Vector2(96,48))
+		draw_arc(player.p, 50.0 + bob, 0.0, TAU, 32, Color("92c4cd"), 1.5)
+	draw_rect(body,Color("efc66c"))
+	draw_rect(body,Color("473d30"),false,1.0)
