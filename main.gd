@@ -5,7 +5,7 @@ const WanderInput = preload("res://controllers/ai_controller.gd")
 const PanelScript = preload("res://developer/developer_panel.gd")
 var actors: Array[Actor] = []
 var panel: CanvasLayer
-@export_range(0.25, 2.0, 0.05) var cell_size: float = 1.0
+@export_range(0.25, 2.0, 0.05) var cell_size: float = 2.0
 @export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.5
 const PALETTE: Array[String] = ["587f91","b9a482","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
 @export_range(0.1, 0.5, 0.025) var player_collision_radius: float = 0.5
@@ -71,12 +71,13 @@ func _ready() -> void:
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color("587f91", 0.72)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	make_box(Vector3(80,-0.65,80),Vector3(1024,0.1,1024),water,false)
+	make_box(Vector3(80*cell_size,-0.65,80*cell_size),Vector3(1024,0.1,1024),water,false)
 	player = spawn_actor("Player", spawn, PlayerInput.new())
 	if not use_bitmap:
 		for cell in [Vector2i(77,80),Vector2i(83,80),Vector2i(69,76)]:
 			var level: int = heights.get(cell,8)
-			var at := Vector3((cell.x+0.5)*cell_size,(level-8)*cell_size*height_ratio+0.1,(cell.y+0.5)*cell_size)
+			var top := 0.0 if level == -2 else (level-8)*cell_size*height_ratio
+			var at := Vector3((cell.x+0.5)*cell_size,top+0.1,(cell.y+0.5)*cell_size)
 			spawn_actor("Wanderer %d" % actors.size(), at, WanderInput.new())
 	panel = PanelScript.new()
 	add_child(panel)
@@ -129,8 +130,7 @@ func generate_map() -> void:
 	noise.seed = 42817
 	noise.frequency = 0.035
 	var center := Vector2(80,80)
-	var peak_max: float = -INF
-	var peak_cell := Vector2i.ZERO
+	
 	for z in range(161):
 		for x in range(161):
 			var offset := Vector2(x,z)-center
@@ -148,20 +148,14 @@ func generate_map() -> void:
 				heights[p] = clampi(floori(8.0+inland),0,7)
 				continue
 			var taper := smoothstep(0.0,22.0,inland)
-			var hills := 22.0+9.0*n+5.0*sin(x*0.075+z*0.04)
-			var north := 35.0*exp(-pow(Vector2(x-62,z-36).length()/15.0,2.0))
-			var east := 27.0*exp(-pow(Vector2(x-124,z-65).length()/13.0,2.0))
-			var relief := 8.0+taper*(hills+north+east)
+			# Broad, gently connected field and forest terraces; mountains are localized.
+			var biome := 0.5 + 0.5 * sin(x*0.055+z*0.028+2.0*n)
+			var lowland := lerpf(18.0, 27.0, smoothstep(0.25,0.75,biome))
+			lowland = roundf(lowland / 2.0) * 2.0
+			var north := 38.0*exp(-pow(Vector2(x-62,z-36).length()/9.0,2.0))
+			var east := 30.0*exp(-pow(Vector2(x-124,z-65).length()/8.0,2.0))
+			var relief := 8.0+taper*(lowland+north+east)
 			heights[p] = clampi(floori(relief),8,63)
-			if relief > peak_max:
-				peak_max = relief
-				peak_cell = p
-	# Normalize dry-land relief so the highest summit reaches the full range.
-	for key in heights:
-		var level: int = heights[key]
-		if level >= 8:
-			heights[key] = clampi(roundi(8.0+(level-8)*55.0/maxf(1.0,minf(63.0,floorf(peak_max))-8.0)),8,63)
-	heights[peak_cell] = 63
 	# Irregular islands with shallow shelves and low, rounded interiors.
 	for island in [Vector3(80,80,5),Vector3(69,76,3.5),Vector3(89,87,4)]:
 		var spec: Vector3 = island
@@ -172,7 +166,7 @@ func generate_map() -> void:
 				var edge := spec.z+0.85*sin(angle*3.0+spec.x)+0.55*cos(angle*5.0)+noise.get_noise_2d(x,z)*1.2
 				var inland := edge-offset.length()
 				if inland < -4.0: continue
-				var level := clampi(floori(8.0+inland*1.4),0,15)
+				var level := clampi(floori(8.0+inland*0.65),0,12)
 				var p := Vector2i(x,z)
 				heights[p] = maxi(heights.get(p,0),level)
 	# Single-cell bridge paths; only replace submerged cells.
