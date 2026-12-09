@@ -3,6 +3,9 @@ extends Node3D
 @export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.5
 const PALETTE: Array[String] = ["d5c19a","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
 @export_range(0.1, 0.5, 0.025) var player_collision_radius: float = 0.5
+@export_range(0.5, 3.0, 0.1) var player_scale: float = 2.0
+var swimming: bool = false
+const WATER_Y: float = -0.6
 @export var camera_angle: float = 45.0
 @export var camera_size: float = 12.0
 @export var use_bitmap: bool = false
@@ -60,14 +63,14 @@ func _ready() -> void:
 	player.position = spawn
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = player_collision_radius
-	capsule.height = 1.333
+	capsule.radius = player_collision_radius * player_scale
+	capsule.height = 1.333 * player_scale
 	shape.shape = capsule
 	shape.position.y = capsule.height * 0.5
 	player.add_child(shape)
 	sprite = Sprite3D.new()
-	sprite.position.y = 0.6665 - sprite_foot_padding / 96.0
-	sprite.pixel_size = 1.0/96.0
+	sprite.position.y = (0.6665 - sprite_foot_padding / 96.0) * player_scale
+	sprite.pixel_size = player_scale/96.0
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
@@ -79,7 +82,7 @@ func _ready() -> void:
 	else:
 		sprite.hframes = 1
 		sprite.vframes = 1
-		sprite.position.y = 0.6665
+		sprite.position.y = 0.6665 * player_scale
 		var img := Image.create(96,128,false,Image.FORMAT_RGBA8)
 		img.fill(Color("d5c19a"))
 		sprite.texture = ImageTexture.create_from_image(img)
@@ -231,7 +234,7 @@ func build_merged_collision() -> void:
 func update_camera() -> void:
 	var pitch := deg_to_rad(camera_angle)
 	camera.size = camera_size
-	var target := camera_target+Vector3(0,0.5,0)
+	var target := camera_target+Vector3(0,0.5*player_scale,0)
 	camera.position = target+Vector3(0,sin(pitch)*18,cos(pitch)*18)
 	camera.look_at(target,Vector3.UP)
 func _process(dt: float) -> void:
@@ -247,9 +250,10 @@ func _physics_process(dt: float) -> void:
 	if Input.is_physical_key_pressed(KEY_S): d.y += 1
 	if Input.is_physical_key_pressed(KEY_A): d.x -= 1
 	if Input.is_physical_key_pressed(KEY_D): d.x += 1
-	var speed := 4.4 if Input.is_physical_key_pressed(KEY_SHIFT) else 2.8
+	var speed := (4.4 if Input.is_physical_key_pressed(KEY_SHIFT) else 2.8)*player_scale
+	if swimming: speed *= 0.5
 	var target := d.normalized()*speed
-	var rate := 32.0 if d == Vector2.ZERO else 24.0
+	var rate := (32.0 if d == Vector2.ZERO else 24.0)*player_scale
 	player.velocity.x = move_toward(player.velocity.x,target.x,rate*dt)
 	player.velocity.z = move_toward(player.velocity.z,target.y,rate*dt)
 	var pressed := Input.is_physical_key_pressed(KEY_SPACE)
@@ -261,16 +265,28 @@ func _physics_process(dt: float) -> void:
 		player.velocity.y = 0.0
 	else:
 		coyote = maxf(0.0,coyote-dt)
-		player.velocity.y -= 12.0*dt
+		player.velocity.y -= 12.0*player_scale*dt
 	if jump_buffer > 0.0 and coyote > 0.0:
-		player.velocity.y = 5.6
+		player.velocity.y = 5.6*player_scale
 		jump_buffer = 0.0
 		coyote = 0.0
+	# Water supports the actor at a submerged foot height; the capsule remains solid.
+	var water_feet := WATER_Y - 0.45*player_scale
+	if player.position.y <= water_feet and not player.is_on_floor():
+		swimming = true
+	if swimming:
+		player.velocity.y = clampf((water_feet-player.position.y)*12.0,-3.0,3.0)
+		if pressed and jump_buffer > 0.0:
+			player.velocity.y = 5.6*player_scale
+			swimming = false
+			jump_buffer = 0.0
 	player.move_and_slide()
+	if swimming and player.is_on_floor(): swimming = false
 	current_position = player.position
 	if player.position.y < -5 or Input.is_physical_key_pressed(KEY_R):
 		player.position = spawn
 		player.velocity = Vector3.ZERO
+		swimming = false
 		previous_position = spawn
 		current_position = spawn
 		camera_target = spawn
@@ -284,7 +300,7 @@ func _physics_process(dt: float) -> void:
 			facing = posmod(roundi(atan2(-d.x,d.y)/(PI/4.0)),8)
 		if moving:
 			if player.is_on_floor():
-				elapsed += dt*planar.length()*walk_frames_per_meter
+				elapsed += dt*planar.length()*walk_frames_per_meter/player_scale
 		else:
 			elapsed = 0.0
 		var row: int = direction_rows[facing] if direction_rows.size() == 8 else facing
