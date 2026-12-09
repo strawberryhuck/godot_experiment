@@ -1,7 +1,7 @@
 extends Node3D
 @export_range(0.25, 2.0, 0.05) var cell_size: float = 1.0
 @export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.25
-const PALETTE: Array[String] = ["b9a482","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
+const PALETTE: Array[String] = ["587f91","b9a482","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
 @export_range(0.1, 0.5, 0.025) var player_collision_radius: float = 0.5
 @export_range(0.5, 3.0, 0.1) var player_scale: float = 2.0
 var swimming: bool = false
@@ -31,15 +31,15 @@ var camera_target: Vector3
 var previous_position: Vector3
 var current_position: Vector3
 func _ready() -> void:
-	for level in range(13):
-		var lower := floori(level/2.0)
-		var upper := mini(lower+1,6)
+	for level in range(64):
+		var lower := floori(level/8.0)
+		var upper := mini(lower+1,7)
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(PALETTE[lower]).lerp(Color(PALETTE[upper]),float(level%2)*0.5)
+		mat.albedo_color = Color(PALETTE[lower]).lerp(Color(PALETTE[upper]),float(level%8)/8.0)
 		mat.roughness = 1.0
 		materials.append(mat)
 	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(PALETTE[7])
+	wood.albedo_color = Color(PALETTE[8])
 	wood.roughness = 1.0
 	materials.append(wood)
 	var env := WorldEnvironment.new()
@@ -59,8 +59,9 @@ func _ready() -> void:
 	else: generate_map()
 	build_world()
 	var water := StandardMaterial3D.new()
-	water.albedo_color = Color("587f91")
-	make_box(Vector3(15,-0.65,15),Vector3(320,0.1,320),water,false)
+	water.albedo_color = Color("587f91", 0.72)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	make_box(Vector3(80,-0.65,80),Vector3(1024,0.1,1024),water,false)
 	player = CharacterBody3D.new()
 	player.floor_snap_length = 0.12
 	player.safe_margin = 0.005
@@ -135,54 +136,66 @@ func load_map() -> void:
 			if key == "d0c49a": level = 2
 			for dz in range(2):
 				for dx in range(2):
-					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = level*2
+					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = 8+level*8
 			if key == "ffffff": spawn = Vector3((x*2+1)*cell_size,0.1,(z*2+1)*cell_size)
 func generate_map() -> void:
 	heights.clear()
 	var noise := FastNoiseLite.new()
 	noise.seed = 42817
-	noise.frequency = 0.045
-	var center := Vector2(48,48)
-	# Regional relief determines the material at each elevation.
-	for z in range(97):
-		for x in range(97):
+	noise.frequency = 0.035
+	var center := Vector2(80,80)
+	var peak_max: float = -INF
+	var peak_cell := Vector2i.ZERO
+	for z in range(161):
+		for x in range(161):
 			var offset := Vector2(x,z)-center
 			var radius := offset.length()
+			var angle := offset.angle()
 			var n := noise.get_noise_2d(x,z)
-			var shore := 19.0+n*3.0
-			if radius < shore: continue
-			var rise := radius-shore
-			var foothills := maxf(0.0, n+0.35)*2.2
-			var north_peak := 3.2*exp(-pow(Vector2(x-29,z-8).length()/13.0,2.0))
-			var east_peak := 2.5*exp(-pow(Vector2(x-87,z-22).length()/11.0,2.0))
-			var inland := smoothstep(2.0,17.0,rise)
-			var relief := inland*(2.4+foothills+north_peak+east_peak)
-			if rise < 1.8: relief = 0.0
-			var level := clampi(floori(relief*2.0),0,12)
+			var coast := 65.0+7.0*sin(angle*3.0)+5.0*cos(angle*5.0)+n*8.0
+			var shore := 19.0+n*4.0
+			var coast_distance := coast-radius
+			var lake_distance := radius-shore
+			var inland := minf(coast_distance,lake_distance)
+			if inland < -8.0: continue
 			var p := Vector2i(x,z)
-			heights[p] = level
-	# Three low islands, with a generous flat spawn area.
-	for island in [Vector3(48,48,5),Vector3(37,44,3.5),Vector3(57,55,4)]:
+			if inland < 0.0:
+				heights[p] = clampi(floori(8.0+inland),0,7)
+				continue
+			var taper := smoothstep(0.0,22.0,inland)
+			var hills := 22.0+9.0*n+5.0*sin(x*0.075+z*0.04)
+			var north := 35.0*exp(-pow(Vector2(x-62,z-36).length()/15.0,2.0))
+			var east := 27.0*exp(-pow(Vector2(x-124,z-65).length()/13.0,2.0))
+			var relief := 8.0+taper*(hills+north+east)
+			heights[p] = clampi(floori(relief),8,63)
+			if relief > peak_max:
+				peak_max = relief
+				peak_cell = p
+	# Normalize dry-land relief so the highest summit reaches the full range.
+	for key in heights:
+		var level: int = heights[key]
+		if level >= 8:
+			heights[key] = clampi(roundi(8.0+(level-8)*55.0/maxf(1.0,minf(63.0,floorf(peak_max))-8.0)),8,63)
+	heights[peak_cell] = 63
+	for island in [Vector3(80,80,5),Vector3(69,76,3.5),Vector3(89,87,4)]:
 		var spec: Vector3 = island
 		for z in range(floori(spec.y-spec.z-1),ceili(spec.y+spec.z+1)):
 			for x in range(floori(spec.x-spec.z-1),ceili(spec.x+spec.z+1)):
-				var d := Vector2(x-spec.x,z-spec.y).length()
-				if d <= spec.z+noise.get_noise_2d(x,z)*0.8:
-					heights[Vector2i(x,z)] = 0
-	# Simple wood slabs connect the islands and the eastern shore.
-	for x in range(37,72):
-		for z in range(47,50):
+				if Vector2(x-spec.x,z-spec.y).length() <= spec.z+noise.get_noise_2d(x,z)*0.8:
+					heights[Vector2i(x,z)] = 8
+	for x in range(69,105):
+		for z in range(79,82):
 			var p := Vector2i(x,z)
-			if not heights.has(p): heights[p] = -2
-	for z in range(44,49):
-		for x in range(36,39):
+			if heights.get(p,-1) < 8: heights[p] = -2
+	for z in range(76,81):
+		for x in range(68,71):
 			var p := Vector2i(x,z)
-			if not heights.has(p): heights[p] = -2
-	for z in range(48,56):
-		for x in range(56,59):
+			if heights.get(p,-1) < 8: heights[p] = -2
+	for z in range(80,88):
+		for x in range(88,91):
 			var p := Vector2i(x,z)
-			if not heights.has(p): heights[p] = -2
-	spawn = Vector3(48.5*cell_size,0.1,48.5*cell_size)
+			if heights.get(p,-1) < 8: heights[p] = -2
+	spawn = Vector3(80.5*cell_size,0.1,80.5*cell_size)
 func build_world() -> void:
 	# Batch identical column meshes by elevation, keeping native depth and shadows.
 	var groups: Dictionary = {}
@@ -192,11 +205,11 @@ func build_world() -> void:
 		groups[level].append(key)
 	for key in groups:
 		var level: int = key
-		var top: float = 0.0 if level == -2 else level*cell_size*height_ratio
-		var bottom: float = -0.125 if level == -2 else -0.6
+		var top: float = 0.0 if level == -2 else (level-8)*cell_size*height_ratio
+		var bottom: float = -0.125 if level == -2 else minf(-0.6,top-0.25)
 		var geometry := BoxMesh.new()
 		geometry.size = Vector3(cell_size,top-bottom,cell_size)
-		geometry.material = materials[13 if level == -2 else clampi(level,0,12)]
+		geometry.material = materials[64 if level == -2 else clampi(level,0,63)]
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.mesh = geometry
@@ -233,8 +246,8 @@ func build_merged_collision() -> void:
 		for z in range(depth):
 			for x in range(width):
 				visited[p+Vector2i(x,z)] = true
-		var top: float = 0.0 if level == -2 else level*cell_size*height_ratio
-		var bottom: float = -0.125 if level == -2 else -0.6
+		var top: float = 0.0 if level == -2 else (level-8)*cell_size*height_ratio
+		var bottom: float = -0.125 if level == -2 else minf(-0.6,top-0.25)
 		var collider := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(width*cell_size,top-bottom,depth*cell_size)
@@ -244,7 +257,8 @@ func build_merged_collision() -> void:
 func update_camera() -> void:
 	var pitch := deg_to_rad(camera_angle)
 	var target := camera_target+Vector3(0,0.5*player_scale,0)
-	camera.position = target+Vector3(0,sin(pitch)*18,cos(pitch)*18)
+	var distance := maxf(32.0,camera.size)
+	camera.position = target+Vector3(0,sin(pitch)*distance,cos(pitch)*distance)
 	camera.look_at(target,Vector3.UP)
 func _unhandled_input(event: InputEvent) -> void:
 	var zoom_factor: float = 1.0
@@ -295,7 +309,7 @@ func _physics_process(dt: float) -> void:
 		coyote = 0.0
 	# Water supports the actor at a submerged foot height; the capsule remains solid.
 	var water_feet := WATER_Y - 0.45*player_scale
-	if player.position.y <= water_feet and not player.is_on_floor():
+	if player.position.y <= water_feet and player.velocity.y <= 0.0:
 		swimming = true
 	if swimming:
 		player.velocity.y = clampf((water_feet-player.position.y)*12.0,-3.0,3.0)
@@ -304,7 +318,7 @@ func _physics_process(dt: float) -> void:
 			swimming = false
 			jump_buffer = 0.0
 	player.move_and_slide()
-	if swimming and player.is_on_floor(): swimming = false
+	if swimming and player.is_on_floor() and player.position.y >= WATER_Y: swimming = false
 	current_position = player.position
 	if player.position.y < -5 or Input.is_physical_key_pressed(KEY_R):
 		player.position = spawn
