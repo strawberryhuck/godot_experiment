@@ -12,9 +12,9 @@ extends Node2D
 @export var jump_speed := 420.0
 @export var gravity := 1000.0
 const Controller = preload("res://scripts/player_controller.gd")
-const Animation = preload("res://scripts/player_animation.gd")
+const PlayerAnimation = preload("res://scripts/player_animation.gd")
 var player := Controller.new()
-var animation := Animation.new()
+var animation := PlayerAnimation.new()
 @export var movement_test := false
 const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vector2(0,-1), Vector2(1,-1), Vector2(1,0), Vector2(1,1)]
 @export_file("*.png") var map_path := "res://maps/world.png"
@@ -192,7 +192,7 @@ func draw_player(origin: Vector2) -> void:
 		draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
 	var feet := player.p-Vector2(0,player.z)
 	if sprite_sheet != null:
-		draw_texture_rect_region(sprite_sheet,Rect2(feet-Vector2(24,64),Animation.FRAME),animation.region(player.facing))
+		draw_texture_rect_region(sprite_sheet,Rect2(feet-Vector2(24,64),PlayerAnimation.FRAME),animation.region(player.facing))
 	else:
 		draw_rect(Rect2(feet-Vector2(10,34),Vector2(20,30)),Color("efc66c"))
 		draw_circle(feet-Vector2(0,39),9,Color("efc66c"))
