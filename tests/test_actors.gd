@@ -9,6 +9,16 @@ func _initialize() -> void:
 	var brain := AI.new()
 	var command := brain.sample(0.1, 0.2)
 	assert(command.has("direction") and command.has("jump") and command.has("sprint"))
+	var directions := [Vector2.DOWN, Vector2(-1,1), Vector2.LEFT, Vector2(-1,-1), Vector2.UP, Vector2(1,-1), Vector2.RIGHT, Vector2(1,1)]
+	for i in range(8):
+		assert(Actor.resolve_facing(directions[i], 0) == i)
+		assert(Actor.resolve_facing(Vector2.ZERO, i) == i)
+		assert(Actor.resolve_facing(Vector2(0.01,0), i) == i)
+		a.facing = i
+		a.playing_idle = false
+		assert(a.animation_row() == i)
+		a.playing_idle = true
+		assert(a.animation_row() == i)
 	a.free()
 	b.free()
 	print("Actor state and command smoke tests passed")

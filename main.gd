@@ -21,6 +21,7 @@ const WATER_Y: float = -0.6
 @export var walk_frames_per_meter: float = 3.0
 @export var sprite_foot_padding: float = 7.0
 @export var direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
+@export var idle_direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
 var materials: Array[StandardMaterial3D] = []
 var heights: Dictionary = {}
 var player: Actor
@@ -274,6 +275,7 @@ func spawn_actor(label: String, at: Vector3, brain: RefCounted) -> Actor:
 	actor.sprite_foot_padding = sprite_foot_padding
 	actor.walk_frames_per_meter = walk_frames_per_meter
 	actor.direction_rows = direction_rows.duplicate()
+	actor.idle_direction_rows = idle_direction_rows.duplicate()
 	actor.controller = brain
 	add_child(actor)
 	actor.position = at

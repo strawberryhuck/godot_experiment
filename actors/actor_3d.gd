@@ -13,7 +13,9 @@ const WATER_Y: float = -0.6
 var jump_held: bool = false
 var jump_buffer: float = 0.0
 var coyote: float = 0.0
-var facing: int = 0
+var facing: int = 0 # Logical S, SW, W, NW, N, NE, E, SE.
+var idle_direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
+const FACING_DEADZONE: float = 0.15
 var elapsed: float = 0.0
 @export_range(1.0, 24.0, 1.0) var idle_fps: float = 8.0
 var walk_texture: Texture2D
@@ -110,8 +112,8 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 		var motion := get_real_velocity()
 		var planar := Vector2(motion.x,motion.z)
 		var moving := planar.length() > 0.15
-		if d.length_squared() > 0.0:
-			facing = posmod(roundi(atan2(-d.x,d.y)/(PI/4.0)),8)
+		# Ignore tiny stick noise and preserve facing across animation transitions.
+		facing = resolve_facing(d, facing)
 		var idle_now := not moving and is_on_floor() and not swimming and idle_texture != null
 		if idle_now != playing_idle:
 			playing_idle = idle_now
@@ -124,7 +126,7 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 				elapsed += dt*planar.length()*walk_frames_per_meter/player_scale
 		else:
 			elapsed = 0.0
-		var row: int = direction_rows[facing] if direction_rows.size() == 8 else facing
+		var row: int = animation_row()
 		sprite.frame = clampi(row,0,7)*8+(int(elapsed)%8 if moving or playing_idle else 0)
 
 	activity = "Swimming" if swimming else ("Airborne" if not is_on_floor() else ("Sprinting" if sprint and d.length() > 0.0 else ("Walking" if d.length() > 0.0 else "Idle")))
@@ -136,3 +138,11 @@ func update_visual(pitch: float) -> void:
 	var visual_height := (0.6665-sprite_foot_padding/96.0)*player_scale
 	var camera_up := Vector3(0,cos(deg_to_rad(pitch)),-sin(deg_to_rad(pitch)))
 	sprite.global_position = interpolated+camera_up*visual_height
+
+static func resolve_facing(direction: Vector2, previous: int) -> int:
+	if direction.length() < FACING_DEADZONE:
+		return previous
+	return posmod(roundi(atan2(-direction.x, direction.y) / (PI / 4.0)), 8)
+func animation_row() -> int:
+	var rows: Array[int] = idle_direction_rows if playing_idle else direction_rows
+	return clampi(rows[facing], 0, 7) if rows.size() == 8 else facing
