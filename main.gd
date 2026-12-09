@@ -1,7 +1,7 @@
 extends Node2D
 const World = preload("res://scripts/voxel_world.gd")
 const Actor = preload("res://scripts/actor_controller.gd")
-const Projection = preload("res://scripts/world_projection.gd")
+const WorldProjection = preload("res://scripts/world_projection.gd")
 @export var voxel_pixels := 96.0
 @export_range(0.2,0.9,0.01) var camera_skew := 0.5
 @export var height_skew_gain := 0.02
@@ -18,7 +18,7 @@ const Projection = preload("res://scripts/world_projection.gd")
 @export var near_color := Color("627f91")
 var world := World.new()
 var player := Actor.new()
-var projection := Projection.new()
+var projection := WorldProjection.new()
 var camera := Vector2.ZERO
 var wave_time := 0.0
 var rows: Dictionary = {}
