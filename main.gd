@@ -2,7 +2,7 @@ extends Node2D
 const World = preload("res://scripts/voxel_world.gd")
 const Actor = preload("res://scripts/actor_controller.gd")
 const WorldProjection = preload("res://scripts/world_projection.gd")
-@export var voxel_pixels := 96.0
+@export var voxel_pixels := 48.0
 @export_range(0.2,0.9,0.01) var camera_skew := 0.5
 @export var height_skew_gain := 0.02
 @export_range(0.5,2.0,0.05) var depth_multiplier := 1.5
@@ -24,7 +24,7 @@ var camera := Vector2.ZERO
 var wave_time := 0.0
 var rows: Dictionary = {}
 var row_cache: Dictionary = {}
-const CACHE_UNIT := 96
+const CACHE_UNIT := 24
 const CACHE_WIDTH := 8
 func _ready() -> void:
 	if use_archipelago or movement_test: world.generate()
@@ -47,7 +47,7 @@ func _physics_process(dt: float) -> void:
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): d.y += 1
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): d.y -= 1
 	player.body_height = player_height/voxel_pixels
-	player.tick(dt,d,Input.is_physical_key_pressed(KEY_SPACE),run_speed if Input.is_physical_key_pressed(KEY_SHIFT) else walk_speed,world)
+	player.tick(dt,d,Input.is_physical_key_pressed(KEY_SPACE),2.0*(run_speed if Input.is_physical_key_pressed(KEY_SHIFT) else walk_speed),world)
 	camera = camera.lerp(player.p,1.0-exp(-7.0*dt))
 	wave_time += dt
 	queue_redraw()
@@ -62,17 +62,19 @@ func build_row_cache() -> void:
 			var bridge: bool = entry[2]
 			var chunk := floori(float(cell.x)/CACHE_WIDTH)
 			if not strips.has(chunk):
-				var image := Image.create(CACHE_WIDTH*CACHE_UNIT,7*CACHE_UNIT,false,Image.FORMAT_RGBA8)
+				var image := Image.create(CACHE_WIDTH*CACHE_UNIT,12*CACHE_UNIT,false,Image.FORMAT_RGBA8)
 				image.fill(Color(0,0,0,0))
 				strips[chunk] = image
 			var img: Image = strips[chunk]
 			var x := (cell.x-chunk*CACHE_WIDTH)*CACHE_UNIT
-			var top := (5-level)*CACHE_UNIT
+			var top := (10-level)*CACHE_UNIT
 			var col := Color("b58b58") if bridge else Color(World.COLORS[level])
+			if not bridge and world.bridges.has(cell) and int(world.bridges[cell]) > level:
+				col = col.darkened(0.28)
 			if not bridge and level > 0:
 				var neighbor: int = world.land.get(cell+Vector2i.DOWN,-1)
 				for h in range(maxi(0,neighbor+1),level+1):
-					img.fill_rect(Rect2i(x,(6-h)*CACHE_UNIT,CACHE_UNIT,CACHE_UNIT),Color(World.COLORS[h]).darkened(0.32))
+					img.fill_rect(Rect2i(x,(11-h)*CACHE_UNIT,CACHE_UNIT,CACHE_UNIT),Color(World.COLORS[h]).darkened(0.32))
 			elif bridge:
 				img.fill_rect(Rect2i(x,top+CACHE_UNIT,CACHE_UNIT,12),col.darkened(0.35))
 			img.fill_rect(Rect2i(x,top,CACHE_UNIT,CACHE_UNIT),col.darkened(0.12))
@@ -84,7 +86,7 @@ func draw_cached_row(y: int, radius_x: int) -> void:
 	for entry in row_cache.get(y,[]):
 		var x: int = entry[0]*CACHE_WIDTH
 		if x > camera.x+radius_x or x+CACHE_WIDTH < camera.x-radius_x: continue
-		var rect := Rect2(projection.project(Vector2(x,y-5),0),Vector2(CACHE_WIDTH*voxel_pixels,7*voxel_pixels*projection.skew))
+		var rect := Rect2(projection.project(Vector2(x,y-10),0),Vector2(CACHE_WIDTH*voxel_pixels,12*voxel_pixels*projection.skew))
 		draw_texture_rect(entry[1],rect,false)
 func draw_actor() -> void:
 	var feet := projection.project(player.p,player.z)
@@ -92,7 +94,7 @@ func draw_actor() -> void:
 	if player.swimming:
 		h *= 0.35
 		feet.y += sin(wave_time*4.0)*3.0
-	var body := Rect2(feet-Vector2(voxel_pixels/2,h),Vector2(voxel_pixels,h))
+	var body := Rect2(feet-Vector2(voxel_pixels*2,h),Vector2(voxel_pixels,h))
 	draw_rect(body,Color("efc66c"))
 	draw_rect(body,Color("473d30"),false,1.0)
 func draw_ridge(rate: float, color: Color, spacing: float, amplitude: float, base: float) -> void:
@@ -116,11 +118,18 @@ func _draw() -> void:
 			var at := Vector2(fposmod(x*90.0-camera.x*20.0+wave_time*8.0,view.x),horizon+fposmod(y*42.0-camera.y*12.0,view.y-horizon))
 			draw_line(at,at+Vector2(20,0),Color(0.55,0.79,0.84,0.25),2.0)
 	projection.scale_px = voxel_pixels
-	projection.skew = clampf((1.0-camera_skew-maxf(player.z,0.0)*height_skew_gain)*depth_multiplier,0.2,1.0)
+	projection.skew = clampf((1.0-camera_skew-maxf(player.z,0.0)*0.5*height_skew_gain)*depth_multiplier,0.2,1.0)
 	var origin := Vector2(view.x*0.5,horizon+(view.y-horizon)*0.56)-projection.project(camera,0)*camera_zoom
 	draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
 	var radius_x := ceili(view.x/(voxel_pixels*camera_zoom))+2
-	var radius_y := ceili(view.y/(voxel_pixels*projection.skew*camera_zoom))+7
+	var radius_y := ceili(view.y/(voxel_pixels*projection.skew*camera_zoom))+12
+	for y in range(floori(camera.y)-radius_y,ceili(camera.y)+radius_y):
+		for entry in rows.get(y,[]):
+			if not entry[2]: continue
+			var cell: Vector2i = entry[0]
+			if absf(cell.x-camera.x)>radius_x or world.land.has(cell): continue
+			if int(entry[1]) > 0:
+				draw_rect(Rect2(projection.project(Vector2(cell),-0.3),Vector2(voxel_pixels,voxel_pixels*projection.skew)),Color(0.05,0.08,0.1,0.26))
 	for y in range(floori(camera.y)-radius_y,ceili(camera.y)+radius_y):
 		draw_cached_row(y,radius_x)
 	draw_actor_shadow()
@@ -130,22 +139,22 @@ func _draw() -> void:
 	draw_rect(Rect2(0,0,view.x,horizon),sky_color)
 	draw_ridge(0.15,far_color,120.0,horizon*0.20,horizon*0.53)
 	draw_ridge(0.40,near_color,86.0,horizon*0.13,horizon*0.82)
-	draw_string(ThemeDB.fallback_font,Vector2(16,25),"HEIGHTWALK | FPS: %d | Z: %.2f m" % [Engine.get_frames_per_second(),player.z],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(16,25),"HEIGHTWALK | FPS: %d | Z: %.2f m" % [Engine.get_frames_per_second(),player.z*0.5],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
 
 # Supporting and lower surfaces never paint over the actor.
 # Only higher geometry on the camera-facing side can occlude it.
 func draw_actor_occluders() -> void:
 	var feet := projection.project(player.p,player.z)
-	var body := Rect2(feet-Vector2(voxel_pixels/2,player_height),Vector2(voxel_pixels,player_height))
+	var body := Rect2(feet-Vector2(voxel_pixels*2,player_height),Vector2(voxel_pixels,player_height))
 	var size := Vector2(voxel_pixels,voxel_pixels*projection.skew)
-	for y in range(floori(player.p.y),ceili(player.p.y)+7):
+	for y in range(floori(player.p.y),ceili(player.p.y)+12):
 		if float(y+1) <= player.p.y: continue
 		for entry in rows.get(y,[]):
 			var cell: Vector2i = entry[0]
 			var level: int = entry[1]
 			var bridge: bool = entry[2]
 			if float(level) <= player.z+0.0001: continue
-			if absf(float(cell.x)+0.5-player.p.x) > 1.5: continue
+			if absf(float(cell.x)+0.5-player.p.x) > 2.0: continue
 			var pos := projection.project(Vector2(cell),level)
 			var col := Color("b58b58") if bridge else Color(World.COLORS[level])
 			if not bridge:
@@ -164,10 +173,10 @@ func draw_actor_occluders() -> void:
 
 func draw_actor_shadow() -> void:
 	var floor_height: float = world.floor_below(player.p,player.z)
-	if floor_height < -999.0: floor_height = -0.15
+	if floor_height < -999.0: floor_height = -0.3
 	var center := projection.project(player.p,floor_height)
 	var points := PackedVector2Array()
 	for i in range(32):
 		var angle := TAU*float(i)/32.0
-		points.append(center+Vector2(cos(angle)*voxel_pixels*0.42,sin(angle)*voxel_pixels*0.30*projection.skew))
+		points.append(center+Vector2(cos(angle)*voxel_pixels*0.84,sin(angle)*voxel_pixels*0.60*projection.skew))
 	draw_colored_polygon(points,Color(0.08,0.10,0.12,0.32))

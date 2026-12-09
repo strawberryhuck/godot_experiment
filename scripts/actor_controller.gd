@@ -6,8 +6,8 @@ var grounded := true
 var swimming := false
 var jump_held := false
 var velocity := Vector2.ZERO
-var acceleration := 24.0
-var friction := 32.0
+var acceleration := 48.0
+var friction := 64.0
 var body_height := 128.0/96.0
 func reset(at: Vector2) -> void:
 	p = at
@@ -19,7 +19,7 @@ func reset(at: Vector2) -> void:
 	jump_held = false
 func tick(dt: float, direction: Vector2, jump: bool, speed: float, world: RefCounted) -> void:
 	if jump and not jump_held and grounded:
-		vz = 5.6
+		vz = 11.2
 		grounded = false
 	jump_held = jump
 	var desired := direction.normalized()*speed*(0.5 if swimming else 1.0)
@@ -44,7 +44,7 @@ func tick(dt: float, direction: Vector2, jump: bool, speed: float, world: RefCou
 	if grounded and absf(floor_height-z)>0.0001: grounded = false
 	if not grounded:
 		var old := z
-		vz -= 12.0*dt
+		vz -= 24.0*dt
 		z += vz*dt
 		if vz > 0.0:
 			var ceiling: float = world.ceiling_above(p,old+body_height)
@@ -57,7 +57,7 @@ func tick(dt: float, direction: Vector2, jump: bool, speed: float, world: RefCou
 				z = landing
 				vz = 0.0
 				grounded = true
-			elif z < -0.15:
-				z = -0.15
+			elif z < -0.3:
+				z = -0.3
 				vz = 0.0
 				swimming = true
