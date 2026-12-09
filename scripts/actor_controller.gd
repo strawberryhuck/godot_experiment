@@ -8,7 +8,7 @@ var jump_held := false
 var velocity := Vector2.ZERO
 var acceleration := 48.0
 var friction := 64.0
-var body_height := 128.0/96.0
+var body_height := 128.0/48.0
 func reset(at: Vector2) -> void:
 	p = at
 	velocity = Vector2.ZERO

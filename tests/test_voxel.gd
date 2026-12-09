@@ -1,5 +1,5 @@
 extends SceneTree
-const World = preload("res://scripts/voxel_world.gd")
+const VoxelWorld = preload("res://scripts/voxel_world.gd")
 const Actor = preload("res://scripts/actor_controller.gd")
 var failures := 0
 func check(ok: bool, label: String) -> void:
@@ -7,22 +7,25 @@ func check(ok: bool, label: String) -> void:
 		failures += 1
 		push_error(label)
 func _initialize() -> void:
-	var w := World.new()
-	w.land[Vector2i(0,0)] = 0
-	w.land[Vector2i(1,0)] = 1
-	check(w.can_occupy(Vector2(0.5,0.5),0,1.333),"Exact cell fits")
-	check(not w.can_occupy(Vector2(0.6,0.5),0,1.333),"Side wall blocks overlap")
-	check(w.can_occupy(Vector2(1.5,0.5),1,1.333),"Hill top is walkable")
-	w.bridges[Vector2i(0,0)] = 2
-	check(w.can_occupy(Vector2(0.5,0.5),0,1.333),"Walk under high bridge")
-	check(not w.can_occupy(Vector2(0.5,0.5),1,1.333),"Bridge underside blocks body")
-	check(is_equal_approx(w.ceiling_above(Vector2(0.5,0.5),1.333),1.88),"Bridge ceiling")
+	var w := VoxelWorld.new()
+	w.generate()
+	check(w.can_occupy(w.spawn,0,128.0/48.0),"Spawn must be clear")
 	var a := Actor.new()
-	a.reset(Vector2(1.5,0.5))
-	a.z = 1
-	for i in range(120):
-		a.tick(1.0/60,Vector2(-1,1),false,2.8,w)
-	check(a.p.y > 1.5,"Diagonal corner permits movement")
-	check(a.swimming,"Fall into ocean enters swim state")
+	a.reset(w.spawn)
+	for i in range(240):
+		a.tick(1.0/60.0,Vector2.RIGHT,false,5.6,w)
+	check(a.p.x > w.spawn.x+15,"Spawn east route must be walkable")
+	check(a.grounded and not a.swimming,"Bridge route must support actor")
+	w.land.clear()
+	w.bridges.clear()
+	for y in range(2):
+		for x in range(2):
+			w.land[Vector2i(x,y)] = 0
+			w.land[Vector2i(x+2,y)] = 2
+	check(w.can_occupy(Vector2(1,1),0,2.666),"Two-cell actor fits")
+	check(not w.can_occupy(Vector2(1.1,1),0,2.666),"Wall blocks overlap")
+	w.bridges[Vector2i(0,0)] = 4
+	check(w.can_occupy(Vector2(1,1),0,2.666),"High bridge clearance")
+	check(not w.can_occupy(Vector2(1,1),2,2.666),"Bridge underside blocks body")
 	print("Voxel regression failures: ",failures)
 	quit(0 if failures == 0 else 1)

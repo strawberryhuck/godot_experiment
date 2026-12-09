@@ -67,11 +67,16 @@ func generate() -> void:
 			bridges.erase(Vector2i(x,y))
 	spawn = Vector2(17,17)
 func add_bridge_pair(cell: Vector2i, side: Vector2i) -> void:
-	for at in [cell,cell+side]:
-		var tile: Vector2i = at
-		var ground: int = land.get(tile,-1)
-		if ground < 2:
-			bridges[tile] = 2
+	# Four-cell-wide junctions give a two-cell actor room to turn.
+	for dy in range(-1,3):
+		for dx in range(-1,3):
+			var tile := cell+Vector2i(dx,dy)
+			var ground: int = land.get(tile,-1)
+			if ground >= 0:
+				land[tile] = 0
+				bridges.erase(tile)
+			else:
+				bridges[tile] = 0
 func footprint(p: Vector2) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	for y in range(floori(p.y-1.0+0.0001),floori(p.y+1.0-0.0001)+1):

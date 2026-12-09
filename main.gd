@@ -94,7 +94,7 @@ func draw_actor() -> void:
 	if player.swimming:
 		h *= 0.35
 		feet.y += sin(wave_time*4.0)*3.0
-	var body := Rect2(feet-Vector2(voxel_pixels*2,h),Vector2(voxel_pixels,h))
+	var body := actor_rect(feet,h)
 	draw_rect(body,Color("efc66c"))
 	draw_rect(body,Color("473d30"),false,1.0)
 func draw_ridge(rate: float, color: Color, spacing: float, amplitude: float, base: float) -> void:
@@ -145,7 +145,7 @@ func _draw() -> void:
 # Only higher geometry on the camera-facing side can occlude it.
 func draw_actor_occluders() -> void:
 	var feet := projection.project(player.p,player.z)
-	var body := Rect2(feet-Vector2(voxel_pixels*2,player_height),Vector2(voxel_pixels,player_height))
+	var body := actor_rect(feet,player_height)
 	var size := Vector2(voxel_pixels,voxel_pixels*projection.skew)
 	for y in range(floori(player.p.y),ceili(player.p.y)+12):
 		if float(y+1) <= player.p.y: continue
@@ -180,3 +180,6 @@ func draw_actor_shadow() -> void:
 		var angle := TAU*float(i)/32.0
 		points.append(center+Vector2(cos(angle)*voxel_pixels*0.84,sin(angle)*voxel_pixels*0.60*projection.skew))
 	draw_colored_polygon(points,Color(0.08,0.10,0.12,0.32))
+
+func actor_rect(feet: Vector2, height: float) -> Rect2:
+	return Rect2(feet-Vector2(voxel_pixels,height),Vector2(voxel_pixels*2,height))
