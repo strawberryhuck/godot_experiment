@@ -15,7 +15,6 @@ const WATER_Y: float = -0.6
 @export var direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
 var materials: Array[StandardMaterial3D] = []
 var heights: Dictionary = {}
-var terrain_types: Dictionary = {}
 var player: CharacterBody3D
 var camera: Camera3D
 var sprite: Sprite3D
@@ -73,7 +72,7 @@ func _ready() -> void:
 	sprite.position.y = (0.6665 - sprite_foot_padding / 96.0) * player_scale
 	sprite.pixel_size = player_scale/96.0
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sprite.hframes = 8
 	sprite.vframes = 8
@@ -131,15 +130,11 @@ func load_map() -> void:
 			if key == "ffffff": spawn = Vector3((x*2+1)*cell_size,0.1,(z*2+1)*cell_size)
 func generate_map() -> void:
 	heights.clear()
-	terrain_types.clear()
 	var noise := FastNoiseLite.new()
 	noise.seed = 42817
 	noise.frequency = 0.045
 	var center := Vector2(48,48)
-	# Independent regional relief and vegetation fields.
-	var biome := FastNoiseLite.new()
-	biome.seed = 91823
-	biome.frequency = 0.075
+	# Regional relief determines the material at each elevation.
 	for z in range(97):
 		for x in range(97):
 			var offset := Vector2(x,z)-center
@@ -149,22 +144,14 @@ func generate_map() -> void:
 			if radius < shore: continue
 			var rise := radius-shore
 			var foothills := maxf(0.0, n+0.35)*2.2
-			var north_peak := 5.5*exp(-pow(Vector2(x-29,z-8).length()/13.0,2.0))
-			var east_peak := 4.5*exp(-pow(Vector2(x-87,z-22).length()/11.0,2.0))
+			var north_peak := 3.2*exp(-pow(Vector2(x-29,z-8).length()/13.0,2.0))
+			var east_peak := 2.5*exp(-pow(Vector2(x-87,z-22).length()/11.0,2.0))
 			var inland := smoothstep(2.0,17.0,rise)
-			var relief := inland*(0.7+foothills+north_peak+east_peak)
+			var relief := inland*(2.4+foothills+north_peak+east_peak)
+			if rise < 1.8: relief = 0.0
 			var level := clampi(floori(relief),0,6)
 			var p := Vector2i(x,z)
 			heights[p] = level
-			var vegetation := biome.get_noise_2d(x,z)+0.25*n
-			var material: int = 2
-			if rise < 1.8: material = 0
-			elif level >= 5: material = 6
-			elif level >= 4: material = 5
-			elif level >= 3: material = 4
-			elif vegetation > 0.02: material = 3
-			elif vegetation < -0.48: material = 1
-			terrain_types[p] = material
 	# Three low islands, with a generous flat spawn area.
 	for island in [Vector3(48,48,5),Vector3(37,44,3.5),Vector3(57,55,4)]:
 		var spec: Vector3 = island
@@ -197,7 +184,7 @@ func build_world() -> void:
 			make_box(Vector3(x,-0.0625,z),Vector3(cell_size,0.125,cell_size),materials[7],false)
 			continue
 		var top := level*cell_size*height_ratio
-		var index: int = terrain_types.get(p,clampi(level,0,6))
+		var index := clampi(level,0,6)
 		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(cell_size,top+0.6,cell_size),materials[index],false)
 	build_merged_collision()
 func build_merged_collision() -> void:
@@ -242,7 +229,9 @@ func _process(dt: float) -> void:
 	if not is_instance_valid(player): return
 	var interpolated := previous_position.lerp(current_position,Engine.get_physics_interpolation_fraction())
 	camera_target = camera_target.lerp(interpolated,1.0-exp(-18.0*dt))
-	sprite.global_position = interpolated+Vector3(0,0.6665-sprite_foot_padding/96.0,0)
+	var visual_height := (0.6665-sprite_foot_padding/96.0)*player_scale
+	var camera_up := Vector3(0,cos(deg_to_rad(camera_angle)),-sin(deg_to_rad(camera_angle)))
+	sprite.global_position = interpolated+camera_up*visual_height
 	update_camera()
 func _physics_process(dt: float) -> void:
 	previous_position = current_position
