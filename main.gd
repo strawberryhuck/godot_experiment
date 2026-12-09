@@ -5,6 +5,9 @@ const PALETTE: Array[String] = ["d5c19a","a58266","91a878","537d64","a1a184","8c
 @export var camera_angle: float = 45.0
 @export var camera_size: float = 12.0
 @export var use_bitmap: bool = false
+@export var walk_frames_per_meter: float = 3.0
+@export var sprite_foot_padding: float = 7.0
+@export var direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
 var materials: Array[StandardMaterial3D] = []
 var heights: Dictionary = {}
 var player: CharacterBody3D
@@ -50,18 +53,20 @@ func _ready() -> void:
 	shape.position.y = 0.6665
 	player.add_child(shape)
 	sprite = Sprite3D.new()
-	sprite.position.y = 0.6665
+	sprite.position.y = 0.6665 - sprite_foot_padding / 96.0
 	sprite.pixel_size = 1.0/96.0
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sprite.hframes = 8
 	sprite.vframes = 8
-	var tex := load("res://assets/player.webp") as Texture2D if ResourceLoader.exists("res://assets/player.webp") else null
-	if tex != null: sprite.texture = tex
+	var tex := load("res://art/walk_smooth_8.png") as Texture2D if ResourceLoader.exists("res://art/walk_smooth_8.png") else null
+	if tex != null and tex.get_width() == 768 and tex.get_height() == 1024:
+		sprite.texture = tex
 	else:
 		sprite.hframes = 1
 		sprite.vframes = 1
+		sprite.position.y = 0.6665
 		var img := Image.create(96,128,false,Image.FORMAT_RGBA8)
 		img.fill(Color("d5c19a"))
 		sprite.texture = ImageTexture.create_from_image(img)
@@ -159,8 +164,15 @@ func _physics_process(dt: float) -> void:
 		player.position = spawn
 		player.velocity = Vector3.ZERO
 	if sprite.hframes == 8:
-		if d != Vector2.ZERO:
-			facing = posmod(roundi(atan2(-d.x,d.y)/(PI/4.0)),8)
-			elapsed += dt*speed*3.0
-		sprite.frame = facing*8+(int(elapsed)%8 if d != Vector2.ZERO else 0)
+		var motion := player.get_real_velocity()
+		var planar := Vector2(motion.x,motion.z)
+		var moving := planar.length() > 0.05
+		if moving:
+			facing = posmod(roundi(atan2(-planar.x,planar.y)/(PI/4.0)),8)
+			if player.is_on_floor():
+				elapsed += dt*planar.length()*walk_frames_per_meter
+		else:
+			elapsed = 0.0
+		var row: int = direction_rows[facing] if direction_rows.size() == 8 else facing
+		sprite.frame = clampi(row,0,7)*8+(int(elapsed)%8 if moving else 0)
 	update_camera()
