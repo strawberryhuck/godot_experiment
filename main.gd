@@ -7,8 +7,8 @@ extends Node2D
 @export var far_color := Color("7898ae")
 @export var near_color := Color("627f91")
 
-@export var walk_speed := 112.0
-@export var run_speed := 192.0
+@export var walk_speed := 144.0
+@export var run_speed := 240.0
 @export var jump_speed := 420.0
 @export var gravity := 1000.0
 const Controller = preload("res://scripts/player_controller.gd")
@@ -21,7 +21,7 @@ const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vecto
 @export_file("*.png") var map_path := "res://maps/world.png"
 @export_range(0.75, 2.5, 0.05) var camera_zoom := 1.5
 @export var follow_rate := 7.0
-const TILE := 16
+const TILE := 32
 const PALETTE := {"52785c":[0], "88aa79":[0,64], "d0c49a":[0,64,128], "b58b58":[0], "c69a60":[64], "d9a76a":[128], "edbd85":[192], "709c9b":[64], "ffffff":[0]}
 const COLORS := {0:Color("52785c"),64:Color("88aa79"),128:Color("d0c49a"),192:Color("e8d9ba")}
 var cells: Dictionary = {}
@@ -29,7 +29,7 @@ var map_size := Vector2i.ZERO
 var spawn := Vector2(272,784)
 var camera := Vector2.ZERO
 var wave_time := 0.0
-const CHUNK := 32
+const CHUNK := 16
 var terrain_chunks: Array = []
 
 func _ready() -> void:
@@ -52,7 +52,7 @@ func _ready() -> void:
 func load_test_world() -> void:
 	cells.clear()
 	map_size = Vector2i(48,32)
-	spawn = Vector2(112,240)
+	spawn = Vector2(224,480)
 	for y in range(6,26):
 		for x in range(4,20):
 			cells[Vector2i(x,y)] = "52785c" if x < 12 else "88aa79"
