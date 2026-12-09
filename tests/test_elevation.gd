@@ -18,7 +18,7 @@ func _initialize() -> void:
 			failures += 1
 	var animation := PlayerAnimation.new()
 	animation.advance(56.0,true,true)
-	if animation.region(7) != Rect2(0,448,48,64):
+	if animation.region(7) != Rect2(0,896,96,128):
 		failures += 1
 	print("Heightwalk failures: ",failures)
 	quit(1 if failures else 0)
