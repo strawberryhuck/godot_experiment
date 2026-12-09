@@ -125,24 +125,43 @@ func load_map() -> void:
 					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = level
 			if key == "ffffff": spawn = Vector3((x*2+1)*cell_size,0.1,(z*2+1)*cell_size)
 func generate_map() -> void:
+	heights.clear()
 	var noise := FastNoiseLite.new()
 	noise.seed = 42817
-	noise.frequency = 0.13
-	for center in [Vector2i(16,16),Vector2i(46,16),Vector2i(76,16)]:
-		var c: Vector2i = center
-		for z in range(-13,14):
-			for x in range(-13,14):
-				var p := c+Vector2i(x,z)
-				var d := Vector2(x,z).length()/12.0
-				var n := noise.get_noise_2d(p.x,p.y)
-				if d < 1.0+n*0.18:
-					heights[p] = clampi(roundi((1.0-d)*5+n*1.5),0,10)
-	for x in range(12,81):
-		for z in range(14,19):
+	noise.frequency = 0.045
+	var center := Vector2(48,48)
+	# A broad lake basin surrounded by gently rising terraces.
+	for z in range(97):
+		for x in range(97):
+			var offset := Vector2(x,z)-center
+			var radius := offset.length()
+			var n := noise.get_noise_2d(x,z)
+			var shore := 19.0+n*3.0
+			if radius < shore: continue
+			var rise := maxf(0.0,radius-shore)
+			heights[Vector2i(x,z)] = clampi(floori(rise/5.0),0,6)
+	# Three low islands, with a generous flat spawn area.
+	for island in [Vector3(48,48,5),Vector3(37,44,3.5),Vector3(57,55,4)]:
+		var spec: Vector3 = island
+		for z in range(floori(spec.y-spec.z-1),ceili(spec.y+spec.z+1)):
+			for x in range(floori(spec.x-spec.z-1),ceili(spec.x+spec.z+1)):
+				var d := Vector2(x-spec.x,z-spec.y).length()
+				if d <= spec.z+noise.get_noise_2d(x,z)*0.8:
+					heights[Vector2i(x,z)] = 0
+	# Simple wood slabs connect the islands and the eastern shore.
+	for x in range(37,72):
+		for z in range(47,50):
 			var p := Vector2i(x,z)
-			if heights.has(p): heights[p] = 0
-			else: heights[p] = -2
-	spawn = Vector3(16.5*cell_size,0.1,16.5*cell_size)
+			if not heights.has(p): heights[p] = -2
+	for z in range(44,49):
+		for x in range(36,39):
+			var p := Vector2i(x,z)
+			if not heights.has(p): heights[p] = -2
+	for z in range(48,56):
+		for x in range(56,59):
+			var p := Vector2i(x,z)
+			if not heights.has(p): heights[p] = -2
+	spawn = Vector3(48.5*cell_size,0.1,48.5*cell_size)
 func build_world() -> void:
 	for key in heights:
 		var p: Vector2i = key
@@ -153,7 +172,7 @@ func build_world() -> void:
 			make_box(Vector3(x,-0.0625,z),Vector3(cell_size,0.125,cell_size),materials[7],false)
 			continue
 		var top := level*cell_size*height_ratio
-		var index := clampi(roundi(level*1.2),0,6)
+		var index := clampi(level,0,6)
 		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(cell_size,top+0.6,cell_size),materials[index],false)
 	build_merged_collision()
 func build_merged_collision() -> void:
