@@ -5,6 +5,7 @@ const WorldProjection = preload("res://scripts/world_projection.gd")
 @export var voxel_pixels := 96.0
 @export_range(0.2,0.9,0.01) var camera_skew := 0.5
 @export var height_skew_gain := 0.02
+@export_range(0.5,2.0,0.05) var depth_multiplier := 1.5
 @export var player_height := 128.0
 @export var camera_zoom := 1.2
 @export var walk_speed := 2.8
@@ -115,13 +116,14 @@ func _draw() -> void:
 			var at := Vector2(fposmod(x*90.0-camera.x*20.0+wave_time*8.0,view.x),horizon+fposmod(y*42.0-camera.y*12.0,view.y-horizon))
 			draw_line(at,at+Vector2(20,0),Color(0.55,0.79,0.84,0.25),2.0)
 	projection.scale_px = voxel_pixels
-	projection.skew = clampf(camera_skew+maxf(player.z,0.0)*height_skew_gain,0.2,0.9)
+	projection.skew = clampf((1.0-camera_skew-maxf(player.z,0.0)*height_skew_gain)*depth_multiplier,0.2,1.0)
 	var origin := Vector2(view.x*0.5,horizon+(view.y-horizon)*0.56)-projection.project(camera,0)*camera_zoom
 	draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
 	var radius_x := ceili(view.x/(voxel_pixels*camera_zoom))+2
 	var radius_y := ceili(view.y/(voxel_pixels*projection.skew*camera_zoom))+7
 	for y in range(floori(camera.y)-radius_y,ceili(camera.y)+radius_y):
 		draw_cached_row(y,radius_x)
+	draw_actor_shadow()
 	draw_actor()
 	draw_actor_occluders()
 	draw_set_transform(Vector2.ZERO)
@@ -159,3 +161,13 @@ func draw_actor_occluders() -> void:
 			if top.intersects(body):
 				draw_rect(top,col)
 				draw_rect(top,col.darkened(0.12),false,1.0)
+
+func draw_actor_shadow() -> void:
+	var floor_height: float = world.floor_below(player.p,player.z)
+	if floor_height < -999.0: floor_height = -0.15
+	var center := projection.project(player.p,floor_height)
+	var points := PackedVector2Array()
+	for i in range(32):
+		var angle := TAU*float(i)/32.0
+		points.append(center+Vector2(cos(angle)*voxel_pixels*0.42,sin(angle)*voxel_pixels*0.30*projection.skew))
+	draw_colored_polygon(points,Color(0.08,0.10,0.12,0.32))
