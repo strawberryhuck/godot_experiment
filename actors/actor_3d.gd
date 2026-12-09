@@ -15,6 +15,10 @@ var jump_buffer: float = 0.0
 var coyote: float = 0.0
 var facing: int = 0
 var elapsed: float = 0.0
+@export_range(1.0, 24.0, 1.0) var idle_fps: float = 8.0
+var walk_texture: Texture2D
+var idle_texture: Texture2D
+var playing_idle: bool = false
 var attributes: Dictionary = {"strength": 1.0, "endurance": 1.0}
 var skills: Dictionary = {"athletics": 0.0, "swimming": 0.0}
 var activity: String = "Idle"
@@ -42,7 +46,13 @@ func initialize() -> void:
 	sprite.vframes = 8
 	var tex := load("res://art/walk_smooth_8.png") as Texture2D if ResourceLoader.exists("res://art/walk_smooth_8.png") else null
 	if tex != null and tex.get_width() == 768 and tex.get_height() == 1024:
+		walk_texture = tex
 		sprite.texture = tex
+		var idle := load("res://art/idle_v001.png") as Texture2D
+		if idle != null and idle.get_width() == 768 and idle.get_height() == 1024:
+			idle_texture = idle
+			sprite.texture = idle_texture
+			playing_idle = true
 	else:
 		sprite.hframes = 1
 		sprite.vframes = 1
@@ -102,13 +112,20 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 		var moving := planar.length() > 0.15
 		if d.length_squared() > 0.0:
 			facing = posmod(roundi(atan2(-d.x,d.y)/(PI/4.0)),8)
-		if moving:
+		var idle_now := not moving and is_on_floor() and not swimming and idle_texture != null
+		if idle_now != playing_idle:
+			playing_idle = idle_now
+			elapsed = 0.0
+			sprite.texture = idle_texture if playing_idle else walk_texture
+		if playing_idle:
+			elapsed = fmod(elapsed + dt * idle_fps, 8.0)
+		elif moving:
 			if is_on_floor():
 				elapsed += dt*planar.length()*walk_frames_per_meter/player_scale
 		else:
 			elapsed = 0.0
 		var row: int = direction_rows[facing] if direction_rows.size() == 8 else facing
-		sprite.frame = clampi(row,0,7)*8+(int(elapsed)%8 if moving else 0)
+		sprite.frame = clampi(row,0,7)*8+(int(elapsed)%8 if moving or playing_idle else 0)
 
 	activity = "Swimming" if swimming else ("Airborne" if not is_on_floor() else ("Sprinting" if sprint and d.length() > 0.0 else ("Walking" if d.length() > 0.0 else "Idle")))
 	if d.length() > 0.0:
