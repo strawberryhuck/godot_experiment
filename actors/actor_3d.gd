@@ -7,6 +7,10 @@ var sprite_foot_padding: float = 7.0
 var walk_frames_per_meter: float = 3.0
 var direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
 var sprite: Sprite3D
+var visual_mesh: MeshInstance3D
+var visual_material: ShaderMaterial
+var visual_atlas: Texture2D
+const DEPTH_SHADER = preload("res://actors/actor_depth.gdshader")
 var spawn: Vector3
 var previous_position: Vector3
 var current_position: Vector3
@@ -57,20 +61,19 @@ func initialize() -> void:
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sprite.hframes = 8
 	sprite.vframes = 8
-	var tex := load("res://art/walk_smooth_8.png") as Texture2D if ResourceLoader.exists("res://art/walk_smooth_8.png") else null
+	var tex := load_atlas("walk", "res://art/walk_smooth_8.png")
 	if tex != null and tex.get_width() == 768 and tex.get_height() == 1024:
 		walk_texture = tex
 		sprite.texture = tex
-		var run := load("res://art/run_v001.png") as Texture2D if ResourceLoader.exists("res://art/run_v001.png") else null
+		var run := load_atlas("run", "res://art/run_v001.png")
 		if run != null and run.get_width() == 768 and run.get_height() == 1024:
 			run_texture = run
 		for state in ["Jump", "Fall", "Swim"]:
 			var path := "res://art/%s_v001.png" % state.to_lower()
-			if ResourceLoader.exists(path):
-				var atlas := load(path) as Texture2D
-				if atlas != null and atlas.get_width() == 768 and atlas.get_height() == 1024:
-					special_textures[state] = atlas
-		var idle := load("res://art/idle_v001.png") as Texture2D
+			var atlas := load_atlas(state.to_lower(), path)
+			if atlas != null:
+				special_textures[state] = atlas
+		var idle := load_atlas("idle", "res://art/idle_v001.png")
 		if idle != null and idle.get_width() == 768 and idle.get_height() == 1024:
 			idle_texture = idle
 			sprite.texture = idle_texture
@@ -84,6 +87,18 @@ func initialize() -> void:
 		img.fill(Color("d5c19a"))
 		sprite.texture = ImageTexture.create_from_image(img)
 	add_child(sprite)
+	if sprite.hframes == 8:
+		visual_mesh = MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(player_scale, player_scale * 128.0 / 96.0)
+		visual_mesh.mesh = quad
+		visual_mesh.extra_cull_margin = player_scale * 4.0
+		visual_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		visual_material = ShaderMaterial.new()
+		visual_material.shader = DEPTH_SHADER
+		visual_mesh.material_override = visual_material
+		add_child(visual_mesh)
+		sprite.hide()
 	previous_position = position
 	current_position = position
 func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = false) -> void:
@@ -189,6 +204,14 @@ func update_visual(pitch: float) -> void:
 	var visual_height := (0.6665-sprite_foot_padding/96.0)*player_scale
 	var camera_up := Vector3(0,cos(deg_to_rad(pitch)),-sin(deg_to_rad(pitch)))
 	sprite.global_position = interpolated+camera_up*visual_height
+	if visual_mesh != null:
+		visual_mesh.global_position = sprite.global_position
+		visual_material.set_shader_parameter("depth_slope", tan(deg_to_rad(pitch)))
+		visual_material.set_shader_parameter("foot_offset", visual_height)
+		if visual_atlas != sprite.texture:
+			visual_atlas = sprite.texture
+			visual_material.set_shader_parameter("atlas", visual_atlas)
+		visual_material.set_shader_parameter("frame_cell", Vector2(sprite.frame % 8, floori(sprite.frame / 8.0)))
 
 static func resolve_facing(direction: Vector2, previous: int) -> int:
 	if direction.length() < FACING_DEADZONE:
@@ -233,3 +256,24 @@ func try_step(motion: Vector3, max_rise: float, exiting_water: bool = false) -> 
 	global_position = destination + Vector3.UP * 0.005
 	velocity.y = -0.5
 	return true
+
+# Prefer the highest numbered compatible atlas, retaining the legacy fallback.
+static func load_atlas(state: String, fallback: String) -> Texture2D:
+	var best: Texture2D = null
+	var best_version := -1
+	for file in ResourceLoader.list_directory("res://art"):
+		if not file.begins_with(state + "_v") or not file.ends_with(".png"):
+			continue
+		var version_text := file.trim_prefix(state + "_v").trim_suffix(".png")
+		if not version_text.is_valid_int():
+			continue
+		var version := version_text.to_int()
+		if version <= best_version:
+			continue
+		var candidate := load("res://art/" + file) as Texture2D
+		if candidate != null and candidate.get_width() == 768 and candidate.get_height() == 1024:
+			best = candidate
+			best_version = version
+	if best == null and ResourceLoader.exists(fallback):
+		best = load(fallback) as Texture2D
+	return best
