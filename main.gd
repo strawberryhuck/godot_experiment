@@ -11,6 +11,7 @@ const PALETTE: Array[String] = ["d5c19a","a58266","91a878","537d64","a1a184","8c
 @export var direction_rows: Array[int] = [0,1,2,3,4,5,6,7]
 var materials: Array[StandardMaterial3D] = []
 var heights: Dictionary = {}
+var terrain_types: Dictionary = {}
 var player: CharacterBody3D
 var camera: Camera3D
 var sprite: Sprite3D
@@ -126,11 +127,15 @@ func load_map() -> void:
 			if key == "ffffff": spawn = Vector3((x*2+1)*cell_size,0.1,(z*2+1)*cell_size)
 func generate_map() -> void:
 	heights.clear()
+	terrain_types.clear()
 	var noise := FastNoiseLite.new()
 	noise.seed = 42817
 	noise.frequency = 0.045
 	var center := Vector2(48,48)
-	# A broad lake basin surrounded by gently rising terraces.
+	# Independent regional relief and vegetation fields.
+	var biome := FastNoiseLite.new()
+	biome.seed = 91823
+	biome.frequency = 0.075
 	for z in range(97):
 		for x in range(97):
 			var offset := Vector2(x,z)-center
@@ -138,8 +143,24 @@ func generate_map() -> void:
 			var n := noise.get_noise_2d(x,z)
 			var shore := 19.0+n*3.0
 			if radius < shore: continue
-			var rise := maxf(0.0,radius-shore)
-			heights[Vector2i(x,z)] = clampi(floori(rise/5.0),0,6)
+			var rise := radius-shore
+			var foothills := maxf(0.0, n+0.35)*2.2
+			var north_peak := 5.5*exp(-pow(Vector2(x-29,z-8).length()/13.0,2.0))
+			var east_peak := 4.5*exp(-pow(Vector2(x-87,z-22).length()/11.0,2.0))
+			var inland := smoothstep(2.0,17.0,rise)
+			var relief := inland*(0.7+foothills+north_peak+east_peak)
+			var level := clampi(floori(relief),0,6)
+			var p := Vector2i(x,z)
+			heights[p] = level
+			var vegetation := biome.get_noise_2d(x,z)+0.25*n
+			var material: int = 2
+			if rise < 1.8: material = 0
+			elif level >= 5: material = 6
+			elif level >= 4: material = 5
+			elif level >= 3: material = 4
+			elif vegetation > 0.02: material = 3
+			elif vegetation < -0.48: material = 1
+			terrain_types[p] = material
 	# Three low islands, with a generous flat spawn area.
 	for island in [Vector3(48,48,5),Vector3(37,44,3.5),Vector3(57,55,4)]:
 		var spec: Vector3 = island
@@ -172,7 +193,7 @@ func build_world() -> void:
 			make_box(Vector3(x,-0.0625,z),Vector3(cell_size,0.125,cell_size),materials[7],false)
 			continue
 		var top := level*cell_size*height_ratio
-		var index := clampi(level,0,6)
+		var index: int = terrain_types.get(p,clampi(level,0,6))
 		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(cell_size,top+0.6,cell_size),materials[index],false)
 	build_merged_collision()
 func build_merged_collision() -> void:
