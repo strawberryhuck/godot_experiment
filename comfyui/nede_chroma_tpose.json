@@ -1,6 +1,6 @@
 {
-  "last_node_id": 17,
-  "last_link_id": 17,
+  "last_node_id": 18,
+  "last_link_id": 20,
   "nodes": [
     {
       "id": 1,
@@ -144,7 +144,7 @@
         "SELECT_REFERENCE.png",
         "image"
       ],
-      "title": "01 \u2014 Character reference"
+      "title": "01 — Character reference"
     },
     {
       "id": 6,
@@ -165,14 +165,6 @@
           "name": "clip",
           "type": "CLIP",
           "link": 1
-        },
-        {
-          "name": "text",
-          "type": "STRING",
-          "link": 14,
-          "widget": {
-            "name": "text"
-          }
         }
       ],
       "outputs": [
@@ -189,16 +181,16 @@
         "Node name for S&R": "CLIPTextEncode"
       },
       "widgets_values": [
-        ""
+        "Single full-body game character sprite, matching the reference character identity, hair, clothing and colors. Strict front-facing south view, straight-on orthographic projection, no perspective. Symmetrical T-pose, arms extended horizontally, legs straight, hands and feet fully visible. Centered entire silhouette with clear margins. Crisp low-resolution pixel art, limited palette, hard pixel edges, flat lighting, thin white outline. Solid uniform magenta background, no ground or cast shadow. Exactly one character, no panels or text.\n\nAppearance additions: "
       ],
-      "title": "Fixed technical guidance"
+      "title": "02 — Technical prompt + appearance additions"
     },
     {
       "id": 7,
       "type": "CLIPTextEncode",
       "pos": [
         420,
-        250
+        390
       ],
       "size": [
         420,
@@ -230,7 +222,7 @@
       "widgets_values": [
         "painting, photorealism, gradients, soft edges, perspective, angled view, cropped limbs, bent arms, extra limbs, multiple characters, scenery, shadows, text, magenta clothing"
       ],
-      "title": "03 \u2014 Negative prompt"
+      "title": "03 — Negative prompt"
     },
     {
       "id": 8,
@@ -272,7 +264,7 @@
         768,
         "center"
       ],
-      "title": "Canvas resolution \u2014 draft 1024 square"
+      "title": "Working canvas — 576 × 768"
     },
     {
       "id": 9,
@@ -314,7 +306,7 @@
         "Node name for S&R": "VAEEncode"
       },
       "widgets_values": [],
-      "title": "Encode target pose as starting latent"
+      "title": "Encode character reference"
     },
     {
       "id": 10,
@@ -369,12 +361,12 @@
         184023,
         "fixed",
         30,
-        4.0,
+        4,
         "euler",
         "simple",
         0.8
       ],
-      "title": "Chroma img2img \u2014 fixed seed"
+      "title": "Chroma img2img — fixed seed"
     },
     {
       "id": 11,
@@ -407,7 +399,7 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            15
+            18
           ],
           "slot_index": 0
         }
@@ -418,85 +410,11 @@
       "widgets_values": []
     },
     {
-      "id": 14,
-      "type": "NedePrompt",
-      "pos": [
-        0,
-        1000
-      ],
-      "size": [
-        330,
-        160
-      ],
-      "flags": {},
-      "order": 4,
-      "mode": 0,
-      "inputs": [],
-      "outputs": [
-        {
-          "name": "STRING",
-          "type": "STRING",
-          "links": [
-            14
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "NedePrompt"
-      },
-      "widgets_values": [
-        ""
-      ],
-      "title": "Appearance changes (optional)"
-    },
-    {
-      "id": 15,
-      "type": "NedeSprite",
-      "pos": [
-        1620,
-        350
-      ],
-      "size": [
-        330,
-        160
-      ],
-      "flags": {},
-      "order": 13,
-      "mode": 0,
-      "inputs": [
-        {
-          "name": "image",
-          "type": "IMAGE",
-          "link": 15
-        }
-      ],
-      "outputs": [
-        {
-          "name": "sprite_rgba",
-          "type": "IMAGE",
-          "links": [
-            16,
-            17
-          ],
-          "slot_index": 0
-        }
-      ],
-      "properties": {
-        "Node name for S&R": "NedeSprite"
-      },
-      "widgets_values": [
-        65,
-        true
-      ],
-      "title": "Nede Single Sprite"
-    },
-    {
       "id": 16,
       "type": "SaveImage",
       "pos": [
         2020,
-        350
+        0
       ],
       "size": [
         330,
@@ -509,7 +427,7 @@
         {
           "name": "images",
           "type": "IMAGE",
-          "link": 16
+          "link": 19
         }
       ],
       "outputs": [],
@@ -519,14 +437,14 @@
       "widgets_values": [
         "Nede/tpose_cell"
       ],
-      "title": "Save Godot test atlas"
+      "title": "Save single RGB sprite"
     },
     {
       "id": 17,
       "type": "PreviewImage",
       "pos": [
         2020,
-        650
+        240
       ],
       "size": [
         330,
@@ -539,7 +457,7 @@
         {
           "name": "images",
           "type": "IMAGE",
-          "link": 17
+          "link": 20
         }
       ],
       "outputs": [],
@@ -547,7 +465,50 @@
         "Node name for S&R": "PreviewImage"
       },
       "widgets_values": [],
-      "title": "Inspect final sprite"
+      "title": "Preview single sprite"
+    },
+    {
+      "id": 18,
+      "type": "ImageScale",
+      "pos": [
+        1620,
+        0
+      ],
+      "size": [
+        320,
+        160
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 18
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            19,
+            20
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ImageScale"
+      },
+      "widgets_values": [
+        "nearest-exact",
+        96,
+        128,
+        "disabled"
+      ],
+      "title": "Single sprite — 96 × 128"
     }
   ],
   "links": [
@@ -640,32 +601,24 @@
       "VAE"
     ],
     [
-      14,
-      14,
-      0,
-      6,
-      1,
-      "STRING"
-    ],
-    [
-      15,
+      18,
       11,
       0,
-      15,
+      18,
       0,
       "IMAGE"
     ],
     [
-      16,
-      15,
+      19,
+      18,
       0,
       16,
       0,
       "IMAGE"
     ],
     [
-      17,
-      15,
+      20,
+      18,
       0,
       17,
       0,
