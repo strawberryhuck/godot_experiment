@@ -2,6 +2,7 @@ extends Node3D
 @export_range(0.25, 2.0, 0.05) var cell_size: float = 1.0
 @export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.5
 const PALETTE: Array[String] = ["d5c19a","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
+@export_range(0.1, 0.5, 0.025) var player_collision_radius: float = 0.5
 @export var camera_angle: float = 45.0
 @export var camera_size: float = 12.0
 @export var use_bitmap: bool = false
@@ -47,10 +48,11 @@ func _ready() -> void:
 	add_child(player)
 	player.position = spawn
 	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1,1.333,1)
-	shape.shape = box
-	shape.position.y = 0.6665
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = player_collision_radius
+	capsule.height = 1.333
+	shape.shape = capsule
+	shape.position.y = capsule.height * 0.5
 	player.add_child(shape)
 	sprite = Sprite3D.new()
 	sprite.position.y = 0.6665 - sprite_foot_padding / 96.0
