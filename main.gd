@@ -1,6 +1,6 @@
 extends Node3D
 @export_range(0.25, 2.0, 0.05) var cell_size: float = 1.0
-@export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.5
+@export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.25
 const PALETTE: Array[String] = ["b9a482","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
 @export_range(0.1, 0.5, 0.025) var player_collision_radius: float = 0.5
 @export_range(0.5, 3.0, 0.1) var player_scale: float = 2.0
@@ -31,11 +31,17 @@ var camera_target: Vector3
 var previous_position: Vector3
 var current_position: Vector3
 func _ready() -> void:
-	for hex in PALETTE:
+	for level in range(13):
+		var lower := floori(level/2.0)
+		var upper := mini(lower+1,6)
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(hex)
+		mat.albedo_color = Color(PALETTE[lower]).lerp(Color(PALETTE[upper]),float(level%2)*0.5)
 		mat.roughness = 1.0
 		materials.append(mat)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(PALETTE[7])
+	wood.roughness = 1.0
+	materials.append(wood)
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
@@ -129,7 +135,7 @@ func load_map() -> void:
 			if key == "d0c49a": level = 2
 			for dz in range(2):
 				for dx in range(2):
-					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = level
+					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = level*2
 			if key == "ffffff": spawn = Vector3((x*2+1)*cell_size,0.1,(z*2+1)*cell_size)
 func generate_map() -> void:
 	heights.clear()
@@ -152,7 +158,7 @@ func generate_map() -> void:
 			var inland := smoothstep(2.0,17.0,rise)
 			var relief := inland*(2.4+foothills+north_peak+east_peak)
 			if rise < 1.8: relief = 0.0
-			var level := clampi(floori(relief),0,6)
+			var level := clampi(floori(relief*2.0),0,12)
 			var p := Vector2i(x,z)
 			heights[p] = level
 	# Three low islands, with a generous flat spawn area.
@@ -178,17 +184,30 @@ func generate_map() -> void:
 			if not heights.has(p): heights[p] = -2
 	spawn = Vector3(48.5*cell_size,0.1,48.5*cell_size)
 func build_world() -> void:
+	# Batch identical column meshes by elevation, keeping native depth and shadows.
+	var groups: Dictionary = {}
 	for key in heights:
-		var p: Vector2i = key
-		var level: int = heights[p]
-		var x := (p.x+0.5)*cell_size
-		var z := (p.y+0.5)*cell_size
-		if level == -2:
-			make_box(Vector3(x,-0.0625,z),Vector3(cell_size,0.125,cell_size),materials[7],false)
-			continue
-		var top := level*cell_size*height_ratio
-		var index := clampi(level,0,6)
-		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(cell_size,top+0.6,cell_size),materials[index],false)
+		var level: int = heights[key]
+		if not groups.has(level): groups[level] = []
+		groups[level].append(key)
+	for key in groups:
+		var level: int = key
+		var top: float = 0.0 if level == -2 else level*cell_size*height_ratio
+		var bottom: float = -0.125 if level == -2 else -0.6
+		var geometry := BoxMesh.new()
+		geometry.size = Vector3(cell_size,top-bottom,cell_size)
+		geometry.material = materials[13 if level == -2 else clampi(level,0,12)]
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = geometry
+		var cells: Array = groups[level]
+		batch.instance_count = cells.size()
+		for i in range(cells.size()):
+			var p: Vector2i = cells[i]
+			batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,Vector3((p.x+0.5)*cell_size,(top+bottom)*0.5,(p.y+0.5)*cell_size)))
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = batch
+		add_child(instance)
 	build_merged_collision()
 func build_merged_collision() -> void:
 	var visited: Dictionary = {}
