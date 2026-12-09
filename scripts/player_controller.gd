@@ -4,6 +4,8 @@ const Elevation = preload("res://scripts/elevation_physics.gd")
 const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vector2(0,-1), Vector2(1,-1), Vector2(1,0), Vector2(1,1)]
 const STEP := 16.0
 const LAND_TOLERANCE := 8.0
+const FOOT_HALF_WIDTH := 30.0
+const FOOT_HALF_DEPTH := 6.0
 var p := Vector2.ZERO
 var target := Vector2.ZERO
 var z := 0.0
@@ -40,6 +42,8 @@ func tick(dt: float, direction: Vector2, jump: bool, speed: float, jump_speed: f
 	var next := p.move_toward(target, speed * dt * (0.5 if swimming else 1.0))
 	if solid_at.is_valid() and next != p:
 		var wall := float(solid_at.call(next))
+		for offset in [Vector2(-FOOT_HALF_WIDTH,0),Vector2(FOOT_HALF_WIDTH,0),Vector2(0,-FOOT_HALF_DEPTH),Vector2(0,FOOT_HALF_DEPTH),Vector2(-FOOT_HALF_WIDTH,-FOOT_HALF_DEPTH),Vector2(FOOT_HALF_WIDTH,-FOOT_HALF_DEPTH),Vector2(-FOOT_HALF_WIDTH,FOOT_HALF_DEPTH),Vector2(FOOT_HALF_WIDTH,FOOT_HALF_DEPTH)]:
+			wall = maxf(wall,float(solid_at.call(next+offset)))
 		if wall > maxf(z, 0.0) + (LAND_TOLERANCE if not grounded and not swimming else 0.001):
 			target = p
 			next = p
