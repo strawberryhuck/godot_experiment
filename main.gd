@@ -60,6 +60,15 @@ func heights_at(at: Vector2) -> Array:
 	var cell := Vector2i(floori(at.x/TILE),floori(at.y/TILE))
 	return PALETTE[cells[cell]] if cells.has(cell) else []
 
+func solid_at(at: Vector2) -> float:
+	var cell := Vector2i(floori(at.x/TILE),floori(at.y/TILE))
+	if not cells.has(cell):
+		return 0.0
+	match cells[cell]:
+		"88aa79": return 64.0
+		"d0c49a": return 128.0
+	return 0.0
+
 func load_world() -> void:
 	cells.clear()
 	var tex := load(map_path) as Texture2D
@@ -107,9 +116,8 @@ func _physics_process(dt: float) -> void:
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): d.y += 1
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): d.y -= 1
 	var running := Input.is_physical_key_pressed(KEY_SHIFT)
-	player.tick(dt, d, Input.is_physical_key_pressed(KEY_SPACE), run_speed if running else walk_speed, jump_speed, gravity, heights_at)
-	if player.z < -160: reset()
-	animation.advance(player.distance, player.moving, player.grounded)
+	player.tick(dt, d, Input.is_physical_key_pressed(KEY_SPACE), run_speed if running else walk_speed, jump_speed, gravity, heights_at, solid_at)
+	animation.advance(player.distance, player.moving, player.grounded or player.swimming)
 	camera = camera.lerp(player.p, 1.0 - exp(-follow_rate * dt))
 	wave_time += dt
 	queue_redraw()
@@ -181,7 +189,7 @@ func _draw() -> void:
 	draw_ridge(0.15,far_color,120.0,horizon*0.20,horizon*0.53)
 	draw_ridge(0.40,near_color,86.0,horizon*0.13,horizon*0.82)
 	var font := ThemeDB.fallback_font
-	draw_string(font,Vector2(16,25),"HEIGHTWALK | Z: %d | %s" % [roundi(player.z),"GROUND" if player.grounded else "AIR"],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
+	draw_string(font,Vector2(16,25),"HEIGHTWALK | Z: %d | %s" % [roundi(player.z),"SWIM" if player.swimming else ("GROUND" if player.grounded else "AIR")],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
 	draw_string(font,Vector2(16,view.y-16),"WASD / arrows: move   SHIFT: run   SPACE: jump   R: reset",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
 
 func draw_player(origin: Vector2) -> void:
@@ -191,6 +199,16 @@ func draw_player(origin: Vector2) -> void:
 		draw_circle(Vector2.ZERO,12,Color(0,0,0,0.3))
 		draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
 	var feet := player.p-Vector2(0,player.z)
+	if player.swimming:
+		var bob := sin(wave_time * 4.0) * 3.0
+		draw_arc(player.p, 13.0 + sin(wave_time * 4.0) * 2.0, 0.0, TAU, 24, Color("92c4cd"), 1.5)
+		if sprite_sheet != null:
+			var region := animation.region(player.facing)
+			region.size.y = 32.0
+			draw_texture_rect_region(sprite_sheet, Rect2(player.p + Vector2(-24,-28+bob), Vector2(48,32)), region)
+		else:
+			draw_circle(player.p + Vector2(0,-9+bob),9,Color("efc66c"))
+		return
 	if sprite_sheet != null:
 		draw_texture_rect_region(sprite_sheet,Rect2(feet-Vector2(24,64),PlayerAnimation.FRAME),animation.region(player.facing))
 	else:
