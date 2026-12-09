@@ -1,11 +1,12 @@
 extends Node3D
 @export_range(0.25, 2.0, 0.05) var cell_size: float = 1.0
 @export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.5
-const PALETTE: Array[String] = ["d5c19a","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
+const PALETTE: Array[String] = ["b9a482","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
 @export_range(0.1, 0.5, 0.025) var player_collision_radius: float = 0.5
 @export_range(0.5, 3.0, 0.1) var player_scale: float = 2.0
 var swimming: bool = false
 const WATER_Y: float = -0.6
+@export_range(0.0, 1.0, 0.05) var ambient_energy: float = 0.35
 @export var camera_angle: float = 45.0
 @export var camera_size: float = 12.0
 @export var use_bitmap: bool = false
@@ -40,7 +41,7 @@ func _ready() -> void:
 	env.environment.background_color = Color("a3bbc7")
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color("dce7ed")
-	env.environment.ambient_light_energy = 0.65
+	env.environment.ambient_light_energy = ambient_energy
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-30,0)
