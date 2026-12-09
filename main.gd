@@ -1,5 +1,6 @@
 extends Node3D
-const CELL: float = 0.5
+@export_range(0.25, 2.0, 0.05) var cell_size: float = 1.0
+@export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.5
 const PALETTE: Array[String] = ["d5c19a","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
 @export var camera_angle: float = 45.0
 @export var camera_size: float = 12.0
@@ -37,7 +38,7 @@ func _ready() -> void:
 	build_world()
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color("587f91")
-	make_box(Vector3(15,-0.65,15),Vector3(160,0.1,160),water,false)
+	make_box(Vector3(15,-0.65,15),Vector3(320,0.1,320),water,false)
 	player = CharacterBody3D.new()
 	player.floor_snap_length = 0.15
 	add_child(player)
@@ -101,8 +102,8 @@ func load_map() -> void:
 			if key == "d0c49a": level = 2
 			for dz in range(2):
 				for dx in range(2):
-					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = level*2
-			if key == "ffffff": spawn = Vector3(x+0.5,0.1,z+0.5)
+					if level >= 0: heights[Vector2i(x*2+dx,z*2+dz)] = level
+			if key == "ffffff": spawn = Vector3((x*2+1)*cell_size,0.1,(z*2+1)*cell_size)
 func generate_map() -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = 42817
@@ -115,25 +116,25 @@ func generate_map() -> void:
 				var d := Vector2(x,z).length()/12.0
 				var n := noise.get_noise_2d(p.x,p.y)
 				if d < 1.0+n*0.18:
-					heights[p] = clampi(roundi((1.0-d)*10+n*3),0,10)
+					heights[p] = clampi(roundi((1.0-d)*5+n*1.5),0,10)
 	for x in range(12,81):
 		for z in range(14,19):
 			var p := Vector2i(x,z)
 			if heights.has(p): heights[p] = 0
 			else: heights[p] = -2
-	spawn = Vector3(8.25,0.1,8.25)
+	spawn = Vector3(16.5*cell_size,0.1,16.5*cell_size)
 func build_world() -> void:
 	for key in heights:
 		var p: Vector2i = key
 		var level: int = heights[p]
-		var x := (p.x+0.5)*CELL
-		var z := (p.y+0.5)*CELL
+		var x := (p.x+0.5)*cell_size
+		var z := (p.y+0.5)*cell_size
 		if level == -2:
-			make_box(Vector3(x,-0.0625,z),Vector3(CELL,0.125,CELL),materials[7])
+			make_box(Vector3(x,-0.0625,z),Vector3(cell_size,0.125,cell_size),materials[7])
 			continue
-		var top := level*CELL
-		var index := clampi(roundi(level*0.6),0,6)
-		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(CELL,top+0.6,CELL),materials[index])
+		var top := level*cell_size*height_ratio
+		var index := clampi(roundi(level*1.2),0,6)
+		make_box(Vector3(x,(top-0.6)*0.5,z),Vector3(cell_size,top+0.6,cell_size),materials[index])
 func update_camera() -> void:
 	var pitch := deg_to_rad(camera_angle)
 	camera.size = camera_size
