@@ -24,4 +24,12 @@ Root inspector exposes map_path, camera_zoom (1.5), follow_rate, horizon_y, sky 
 Place art/player.png (192x512, 4 columns of 48x64, 8 rows S SW W NW N NE E SE). Placeholder otherwise.
 
 ## Limitations
-Point support, one-way platforms, no foreground occlusion or wall collision. Godot runtime not tested in generation environment.
+Point support and one-way platforms remain; elevation-layer occlusion is preliminary, not full wall collision or per-object depth sorting. Runtime validation is pending.
+
+## Milestone 1 testing
+Open tests/movement_test.tscn and press F6 for a deterministic two-island course with a bridge and tower. F5 still launches the original bitmap world. Diagonal movement preserves the half-cell grid and uses constant Euclidean speed. Animation advances one frame per 14 world units traveled, freezes in air, and uses frame zero at idle. Run from the project directory:
+
+```sh
+godot --headless --path . --editor --import
+godot --headless --path . --script tests/test_elevation.gd
+```

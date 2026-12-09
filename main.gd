@@ -11,7 +11,11 @@ extends Node2D
 @export var run_speed := 192.0
 @export var jump_speed := 420.0
 @export var gravity := 1000.0
-const STEP := 16.0
+const Controller = preload("res://scripts/player_controller.gd")
+const Animation = preload("res://scripts/player_animation.gd")
+var player := Controller.new()
+var animation := Animation.new()
+@export var movement_test := false
 const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vector2(0,-1), Vector2(1,-1), Vector2(1,0), Vector2(1,1)]
 @export_file("*.png") var map_path := "res://maps/world.png"
 @export_range(0.75, 2.5, 0.05) var camera_zoom := 1.5
@@ -22,23 +26,16 @@ const COLORS := {0:Color("52785c"),64:Color("88aa79"),128:Color("d0c49a")}
 var cells: Dictionary = {}
 var map_size := Vector2i.ZERO
 var spawn := Vector2(272,784)
-var p := Vector2.ZERO
-var target := Vector2.ZERO
 var camera := Vector2.ZERO
 var wave_time := 0.0
-var z := 0.0
-var vz := 0.0
-var grounded := true
-var facing := 0
-var phase := 0.0
-var jump_held := false
-var moving := false
-var running := false
 
 func _ready() -> void:
- load_world()
+ if movement_test:
+  load_test_world()
+ else:
+  load_world()
  reset()
- camera = p
+ camera = player.p
  texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
  if sprite_sheet == null and ResourceLoader.exists("res://art/player.png"):
   sprite_sheet = load("res://art/player.png")
@@ -46,7 +43,25 @@ func _ready() -> void:
   push_warning("Expected a 192 x 512 sprite sheet; using placeholder.")
   sprite_sheet = null
 
+func load_test_world() -> void:
+ cells.clear()
+ map_size = Vector2i(24,16)
+ spawn = Vector2(112,240)
+ for y in range(3,13):
+  for x in range(2,10):
+   cells[Vector2i(x,y)] = "52785c" if x < 6 else "88aa79"
+ for x in range(10,14):
+  cells[Vector2i(x,7)] = "b58b58"
+ for y in range(4,11):
+  for x in range(14,21):
+   cells[Vector2i(x,y)] = "88aa79" if x < 17 else "d0c49a"
+
+func heights_at(at: Vector2) -> Array:
+ var cell := Vector2i(floori(at.x/TILE),floori(at.y/TILE))
+ return PALETTE[cells[cell]] if cells.has(cell) else []
+
 func load_world() -> void:
+ cells.clear()
  var tex := load(map_path) as Texture2D
  if tex == null:
   push_error("Cannot load world bitmap")
@@ -80,11 +95,8 @@ func support(at: Vector2, ceiling: float) -> float:
  return best
 
 func reset() -> void:
- p = spawn
- target = spawn
- z = 0.0
- vz = 0.0
- grounded = true
+ player.reset(spawn)
+ animation.phase = 0.0
 
 func _physics_process(dt: float) -> void:
  if Input.is_physical_key_pressed(KEY_R):
@@ -94,34 +106,11 @@ func _physics_process(dt: float) -> void:
  if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): d.x -= 1
  if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): d.y += 1
  if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): d.y -= 1
- running = Input.is_physical_key_pressed(KEY_SHIFT)
- var jump := Input.is_physical_key_pressed(KEY_SPACE)
- if jump and not jump_held and grounded:
-  vz = jump_speed
-  grounded = false
- jump_held = jump
- if p.is_equal_approx(target) and d != Vector2.ZERO:
-  target = p + d * STEP
-  target.y = maxf(target.y, 0.0)
-  facing = DIRS.find(d)
- moving = not p.is_equal_approx(target)
- p = p.move_toward(target, (run_speed if running else walk_speed)*dt)
- if grounded and not is_equal_approx(support(p,z),z):
-  grounded = false
- if not grounded:
-  var old_z := z
-  vz -= gravity*dt
-  z += vz*dt
-  if vz <= 0:
-   var landing := support(p,old_z)
-   if landing >= z:
-    z = landing
-    vz = 0.0
-    grounded = true
- if z < -160: reset()
- if moving: phase += dt * (12.0 if running else 8.0)
- else: phase = 0.0
- camera = camera.lerp(p, 1.0 - exp(-follow_rate * dt))
+ var running := Input.is_physical_key_pressed(KEY_SHIFT)
+ player.tick(dt, d, Input.is_physical_key_pressed(KEY_SPACE), run_speed if running else walk_speed, jump_speed, gravity, heights_at)
+ if player.z < -160: reset()
+ animation.advance(player.distance, player.moving, player.grounded)
+ camera = camera.lerp(player.p, 1.0 - exp(-follow_rate * dt))
  wave_time += dt
  queue_redraw()
 
@@ -129,7 +118,7 @@ func draw_ridge(rate: float, color: Color, spacing: float, amplitude: float, bas
  var points := PackedVector2Array([Vector2(0,horizon_y)])
  var offset := camera.x * rate * camera_zoom
  var first := floori(offset / spacing) - 1
- for i in range(first, first + ceili(960.0 / spacing) + 4):
+ for i in range(first, first + ceili(get_viewport_rect().size.x / spacing) + 4):
   var x := i * spacing - offset
   var y := clampf(base + sin(float(i)*2.37)*amplitude, 0.0, float(horizon_y))
   points.append(Vector2(x,y))
@@ -140,9 +129,6 @@ func draw_ridge(rate: float, color: Color, spacing: float, amplitude: float, bas
 func _draw() -> void:
  var view := get_viewport_rect().size
  var horizon := float(horizon_y)
- draw_rect(Rect2(0,0,view.x,horizon),sky_color)
- draw_ridge(0.15,far_color,120.0,horizon*0.20,horizon*0.53)
- draw_ridge(0.40,near_color,86.0,horizon*0.13,horizon*0.82)
  draw_rect(Rect2(0,horizon,view.x,view.y-horizon),Color("315b70"))
  # Two ocean parallax layers, clipped by construction to below the horizon.
  for layer in range(2):
@@ -160,6 +146,7 @@ func _draw() -> void:
  # World geometry uses a separate transform; clip the horizon with a final sky pass.
  draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
  var visible := Rect2((Vector2(0,horizon)-origin)/camera_zoom,Vector2(view.x,view.y-horizon)/camera_zoom).grow(160)
+ var commands: Array = []
  for height in [0,64,128]:
   for y in range(maxi(0,floori(visible.position.y/TILE)),mini(map_size.y,ceili(visible.end.y/TILE))):
    for x in range(maxi(0,floori(visible.position.x/TILE)),mini(map_size.x,ceili(visible.end.x/TILE))):
@@ -170,26 +157,43 @@ func _draw() -> void:
     var r := Rect2(Vector2(cell*TILE)-Vector2(0,height),Vector2(TILE,TILE))
     var col: Color = COLORS[height]
     if key == "b58b58" or key == "d9a76a": col = Color("b58b58")
-    if height > 0: draw_rect(Rect2(r.position+Vector2(0,8),r.size),col.darkened(0.35))
-    draw_rect(r,col)
-    draw_rect(r,col.darkened(0.12),false,0.5)
- var floor_z := support(p,z)
- if floor_z > -1000:
-  draw_set_transform(origin+(p-Vector2(0,floor_z))*camera_zoom,0,Vector2(camera_zoom,camera_zoom*0.35))
-  draw_circle(Vector2.ZERO,12,Color(0,0,0,0.3))
-  draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
- var feet := p-Vector2(0,z)
- if sprite_sheet != null:
-  draw_texture_rect_region(sprite_sheet,Rect2(feet-Vector2(24,64),Vector2(48,64)),Rect2(Vector2(int(phase)%4*48,facing*64),Vector2(48,64)))
- else:
-  draw_rect(Rect2(feet-Vector2(10,34),Vector2(20,30)),Color("efc66c"))
-  draw_circle(feet-Vector2(0,39),9,Color("efc66c"))
-  draw_line(feet-Vector2(0,20),feet-Vector2(0,20)+DIRS[facing]*9,Color("473d30"),3)
+    commands.append({"depth": float((y+1)*TILE-height), "height": height, "rect": r, "color": col, "actor": false})
+ var feet := player.p-Vector2(0,player.z)
+ commands.append({"depth": feet.y, "height": player.z, "actor": true})
+ commands.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
+  if is_equal_approx(float(a.height),float(b.height)) and a.actor != b.actor:
+   return not a.actor
+  if a.height != b.height:
+   return a.height < b.height
+  return a.depth < b.depth)
+ for cmd in commands:
+  if cmd.actor:
+   draw_player(origin)
+  else:
+   var r: Rect2 = cmd.rect
+   var col: Color = cmd.color
+   if cmd.height > 0: draw_rect(Rect2(r.position+Vector2(0,8),r.size),col.darkened(0.35))
+   draw_rect(r,col)
+   draw_rect(r,col.darkened(0.12),false,0.5)
  draw_set_transform(Vector2.ZERO)
  # Mask all world drawing above the fixed screen horizon.
  draw_rect(Rect2(0,0,view.x,horizon),sky_color)
  draw_ridge(0.15,far_color,120.0,horizon*0.20,horizon*0.53)
  draw_ridge(0.40,near_color,86.0,horizon*0.13,horizon*0.82)
  var font := ThemeDB.fallback_font
- draw_string(font,Vector2(16,25),"HEIGHTWALK | Z: %d | %s" % [roundi(z),"GROUND" if grounded else "AIR"],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
+ draw_string(font,Vector2(16,25),"HEIGHTWALK | Z: %d | %s" % [roundi(player.z),"GROUND" if player.grounded else "AIR"],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
  draw_string(font,Vector2(16,view.y-16),"WASD / arrows: move   SHIFT: run   SPACE: jump   R: reset",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
+
+func draw_player(origin: Vector2) -> void:
+ var floor_z := support(player.p,player.z)
+ if floor_z > -1000:
+  draw_set_transform(origin+(player.p-Vector2(0,floor_z))*camera_zoom,0,Vector2(camera_zoom,camera_zoom*0.35))
+  draw_circle(Vector2.ZERO,12,Color(0,0,0,0.3))
+  draw_set_transform(origin,0,Vector2.ONE*camera_zoom)
+ var feet := player.p-Vector2(0,player.z)
+ if sprite_sheet != null:
+  draw_texture_rect_region(sprite_sheet,Rect2(feet-Vector2(24,64),Animation.FRAME),animation.region(player.facing))
+ else:
+  draw_rect(Rect2(feet-Vector2(10,34),Vector2(20,30)),Color("efc66c"))
+  draw_circle(feet-Vector2(0,39),9,Color("efc66c"))
+  draw_line(feet-Vector2(0,20),feet-Vector2(0,20)+DIRS[player.facing]*9,Color("473d30"),3)
