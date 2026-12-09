@@ -1,6 +1,6 @@
 {
-  "last_node_id": 20,
-  "last_link_id": 24,
+  "last_node_id": 21,
+  "last_link_id": 25,
   "nodes": [
     {
       "id": 1,
@@ -315,7 +315,8 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            14
+            14,
+            25
           ],
           "slot_index": 0
         }
@@ -367,7 +368,7 @@
       ],
       "flags": {},
       "order": 9,
-      "mode": 0,
+      "mode": 2,
       "inputs": [
         {
           "name": "samples",
@@ -409,7 +410,7 @@
       ],
       "flags": {},
       "order": 10,
-      "mode": 0,
+      "mode": 2,
       "inputs": [
         {
           "name": "model",
@@ -469,7 +470,7 @@
       ],
       "flags": {},
       "order": 11,
-      "mode": 0,
+      "mode": 2,
       "inputs": [
         {
           "name": "samples",
@@ -511,7 +512,7 @@
       ],
       "flags": {},
       "order": 12,
-      "mode": 0,
+      "mode": 2,
       "inputs": [
         {
           "name": "images",
@@ -548,7 +549,37 @@
         "Node name for S&R": "Note"
       },
       "widgets_values": [
-        "Stage 1 and 2 generate a new body and refine it. For likeness, save the result, load it into the separate chroma_face_refinement.json workflow, and use a tightly cropped face reference. No identity adapter or automatic face detection. Pose is prompt-guided."
+        "Stage 1 generates and saves the base character. Stage 2 refinement is muted by default. Optional face refinement remains a separate workflow."
+      ]
+    },
+    {
+      "id": 21,
+      "type": "SaveImage",
+      "title": "Save base character (refinement disabled)",
+      "pos": [
+        1980,
+        420
+      ],
+      "size": [
+        380,
+        380
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 25
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "Chroma/character_base"
       ]
     }
   ],
@@ -688,6 +719,14 @@
       16,
       0,
       "MODEL"
+    ],
+    [
+      25,
+      13,
+      0,
+      21,
+      0,
+      "IMAGE"
     ]
   ],
   "groups": [],
