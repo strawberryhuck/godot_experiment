@@ -1,5 +1,6 @@
 extends CharacterBody3D
 var player_scale: float = 2.0
+var voxel_height: float = 0.5
 var player_collision_radius: float = 0.5
 var sprite_foot_padding: float = 7.0
 var walk_frames_per_meter: float = 3.0
@@ -97,6 +98,8 @@ func simulate(dt: float, d: Vector2, sprint: bool, jump: bool, reset: bool = fal
 			velocity.y = 5.6*player_scale
 			swimming = false
 			jump_buffer = 0.0
+	if is_on_floor() and not swimming and velocity.y <= 0.0 and d.length() > FACING_DEADZONE:
+		try_step(Vector3(velocity.x, 0, velocity.z) * dt, step_height(sprint))
 	move_and_slide()
 	if swimming and is_on_floor() and position.y >= WATER_Y: swimming = false
 	current_position = position
@@ -146,3 +149,36 @@ static func resolve_facing(direction: Vector2, previous: int) -> int:
 func animation_row() -> int:
 	var rows: Array[int] = idle_direction_rows if playing_idle else direction_rows
 	return clampi(rows[facing], 0, 7) if rows.size() == 8 else facing
+
+func step_height(sprint: bool) -> float:
+	return voxel_height * (2.0 if sprint else 1.0)
+
+func try_step(motion: Vector3, max_rise: float) -> void:
+	if motion.length_squared() < 0.000001:
+		return
+	var start := global_transform
+	var wall := KinematicCollision3D.new()
+	if not test_move(start, motion, wall):
+		return
+	if absf(wall.get_normal().y) > 0.2 or not (wall.get_collider() is StaticBody3D):
+		return
+	# Sweep up, forward and down without moving the body until all checks pass.
+	var lift := Vector3.UP * (max_rise + 0.025)
+	if test_move(start, lift):
+		return
+	var raised := start.translated(lift)
+	if test_move(raised, motion):
+		return
+	var ahead := raised.translated(motion)
+	var landing := KinematicCollision3D.new()
+	if not test_move(ahead, -lift - Vector3.UP * 0.05, landing):
+		return
+	if landing.get_normal().y < 0.7 or not (landing.get_collider() is StaticBody3D):
+		return
+	var destination := ahead.origin + landing.get_travel()
+	var rise := destination.y - start.origin.y
+	if rise <= 0.025 or rise > max_rise + 0.015:
+		return
+	# Apply only vertical correction; move_and_slide handles horizontal motion once.
+	global_position.y += rise + 0.005
+	velocity.y = -0.1
