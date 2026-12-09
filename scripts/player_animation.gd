@@ -1,7 +1,7 @@
 extends RefCounted
 
-const FRAME := Vector2(48,64)
-const SHEET := Vector2(192,512)
+const FRAME := Vector2(96,128)
+const SHEET := Vector2(384,1024)
 var phase := 0.0
 
 func advance(distance: float, moving: bool, grounded: bool) -> void:
