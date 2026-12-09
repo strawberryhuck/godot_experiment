@@ -178,25 +178,30 @@ func generate_map() -> void:
 		if level >= 8:
 			heights[key] = clampi(roundi(8.0+(level-8)*55.0/maxf(1.0,minf(63.0,floorf(peak_max))-8.0)),8,63)
 	heights[peak_cell] = 63
+	# Irregular islands with shallow shelves and low, rounded interiors.
 	for island in [Vector3(80,80,5),Vector3(69,76,3.5),Vector3(89,87,4)]:
 		var spec: Vector3 = island
-		for z in range(floori(spec.y-spec.z-1),ceili(spec.y+spec.z+1)):
-			for x in range(floori(spec.x-spec.z-1),ceili(spec.x+spec.z+1)):
-				if Vector2(x-spec.x,z-spec.y).length() <= spec.z+noise.get_noise_2d(x,z)*0.8:
-					heights[Vector2i(x,z)] = 8
+		for z in range(floori(spec.y-spec.z-6),ceili(spec.y+spec.z+6)):
+			for x in range(floori(spec.x-spec.z-6),ceili(spec.x+spec.z+6)):
+				var offset := Vector2(x-spec.x,z-spec.y)
+				var angle := offset.angle()
+				var edge := spec.z+0.85*sin(angle*3.0+spec.x)+0.55*cos(angle*5.0)+noise.get_noise_2d(x,z)*1.2
+				var inland := edge-offset.length()
+				if inland < -4.0: continue
+				var level := clampi(floori(8.0+inland*1.4),0,15)
+				var p := Vector2i(x,z)
+				heights[p] = maxi(heights.get(p,0),level)
+	# Single-cell bridge paths; only replace submerged cells.
 	for x in range(69,105):
-		for z in range(79,82):
-			var p := Vector2i(x,z)
-			if heights.get(p,-1) < 8: heights[p] = -2
+		place_bridge_cell(Vector2i(x,80))
 	for z in range(76,81):
-		for x in range(68,71):
-			var p := Vector2i(x,z)
-			if heights.get(p,-1) < 8: heights[p] = -2
+		place_bridge_cell(Vector2i(69,z))
 	for z in range(80,88):
-		for x in range(88,91):
-			var p := Vector2i(x,z)
-			if heights.get(p,-1) < 8: heights[p] = -2
-	spawn = Vector3(80.5*cell_size,0.1,80.5*cell_size)
+		place_bridge_cell(Vector2i(89,z))
+	var spawn_level: int = heights.get(Vector2i(80,80),8)
+	spawn = Vector3(80.5*cell_size,(spawn_level-8)*cell_size*height_ratio+0.1,80.5*cell_size)
+func place_bridge_cell(p: Vector2i) -> void:
+	if heights.get(p,-1) < 8: heights[p] = -2
 func build_world() -> void:
 	# Batch identical column meshes by elevation, keeping native depth and shadows.
 	var groups: Dictionary = {}
@@ -297,7 +302,7 @@ func _physics_process(dt: float) -> void:
 		var magnitude := stick.length()
 		if magnitude > gamepad_deadzone and d == Vector2.ZERO:
 			d = stick.normalized()*clampf((magnitude-gamepad_deadzone)/(1.0-gamepad_deadzone),0.0,1.0)
-		sprint = sprint or Input.is_joy_button_pressed(pad,JOY_BUTTON_B)
+		sprint = sprint or Input.is_joy_button_pressed(pad,JOY_BUTTON_X)
 		jump = jump or Input.is_joy_button_pressed(pad,JOY_BUTTON_A)
 	var speed := (4.4 if sprint else 2.8)*player_scale
 	if swimming: speed *= 0.5
