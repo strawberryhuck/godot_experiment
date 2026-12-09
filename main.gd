@@ -7,8 +7,8 @@ extends Node2D
 @export var far_color := Color("7898ae")
 @export var near_color := Color("627f91")
 
-@export var walk_speed := 144.0
-@export var run_speed := 240.0
+@export var walk_speed := 160.0
+@export var run_speed := 264.0
 @export var jump_speed := 420.0
 @export var gravity := 1000.0
 const Controller = preload("res://scripts/player_controller.gd")
@@ -275,7 +275,7 @@ func _draw() -> void:
 # Redraw only nearby foreground tiles that can overlap the actor.
 func draw_foreground() -> void:
 	var feet := player.p-Vector2(0,player.z)
-	var body := Rect2(feet-Vector2(48,128),Vector2(96,128))
+	var body := Rect2(feet-Vector2(32,96),Vector2(64,96))
 	for height in [64,128,192]:
 		if float(height) <= player.z + 0.001:
 			continue
@@ -296,10 +296,10 @@ func draw_foreground() -> void:
 
 func draw_player(_origin: Vector2) -> void:
 	var feet := player.p-Vector2(0,player.z)
-	var body := Rect2(feet-Vector2(48,128),Vector2(96,128))
+	var body := Rect2(feet-Vector2(32,96),Vector2(64,96))
 	if player.swimming:
 		var bob := sin(wave_time * 4.0) * 3.0
-		body = Rect2(player.p+Vector2(-48,-48+bob),Vector2(96,48))
-		draw_arc(player.p, 50.0 + bob, 0.0, TAU, 32, Color("92c4cd"), 1.5)
+		body = Rect2(player.p+Vector2(-32,-32+bob),Vector2(64,32))
+		draw_arc(player.p, 34.0 + bob, 0.0, TAU, 32, Color("92c4cd"), 1.5)
 	draw_rect(body,Color("efc66c"))
 	draw_rect(body,Color("473d30"),false,1.0)
