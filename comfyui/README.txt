@@ -1,1 +1,5 @@
-Replace the previous nede_sprite custom node folder with this version, restart ComfyUI, and import nede_chroma_tpose.json. Select your installed Chroma, T5-XXL and VAE. Load reference and edit appearance prompt. Output: one 96x128 RGBA PNG in output/Nede/ and a preview of the same cell. No atlas or raw image saved. Magenta keying is heuristic; avoid magenta clothing. Inspect pose and silhouette. Single cell is not a complete Godot animation atlas; do not install it as one. Synthetic processing and graph links tested; local ComfyUI runtime not tested.
+Chroma photographic T-pose workflow
+
+Import chroma_tpose.json in ComfyUI Desktop. Select installed Chroma diffusion model, T5-XXL encoder and compatible VAE. Load a character reference and edit positive/negative prompts. Output: full-resolution photograph in output/Chroma/ plus preview. The square resize uses center crop to avoid stretching; use a square reference if cropping is undesirable. Pose is prompt-guided img2img, not guaranteed pose control.
+
+custom_nodes/ contains the retained legacy sprite helper; it is not required by this workflow. If using that helper, remove the old nede_sprite installation before installing the renamed folder to avoid duplicate node registration. Local runtime testing remains necessary.

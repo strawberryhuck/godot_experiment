@@ -262,9 +262,9 @@
         "lanczos",
         1024,
         1024,
-        "disabled"
+        "center"
       ],
-      "title": "High-resolution square canvas (wide T-pose)"
+      "title": "Square canvas — preserve aspect ratio (center crop)"
     },
     {
       "id": 9,
@@ -436,7 +436,7 @@
         "Node name for S&R": "SaveImage"
       },
       "widgets_values": [
-        "Nede/tpose_photo"
+        "Chroma/tpose_photo"
       ],
       "title": "Save full-resolution photograph"
     },
