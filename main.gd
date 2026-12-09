@@ -6,7 +6,7 @@ const PanelScript = preload("res://developer/developer_panel.gd")
 var actors: Array[Actor] = []
 var panel: CanvasLayer
 @export_range(0.25, 2.0, 0.05) var cell_size: float = 1.0
-@export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.25
+@export_range(0.1, 1.0, 0.05) var height_ratio: float = 0.5
 const PALETTE: Array[String] = ["587f91","b9a482","a58266","91a878","537d64","a1a184","8c929e","e1e8eb","b39777"]
 @export_range(0.1, 0.5, 0.025) var player_collision_radius: float = 0.5
 @export_range(0.5, 3.0, 0.1) var player_scale: float = 2.0
@@ -14,8 +14,8 @@ var swimming: bool = false
 const WATER_Y: float = -0.6
 @export_range(0.0, 1.0, 0.05) var ambient_energy: float = 0.35
 @export var camera_angle: float = 60.0
-@export var camera_size: float = 28.0
-@export var camera_zoom_min: float = 8.0
+@export var camera_size: float = 8.0
+@export var camera_zoom_min: float = 5.0
 @export var camera_zoom_max: float = 80.0
 @export var use_bitmap: bool = false
 @export var walk_frames_per_meter: float = 3.0
@@ -261,6 +261,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 func _process(dt: float) -> void:
 	if not is_instance_valid(player): return
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty():
+		var zoom_out := maxf(0.0, Input.get_joy_axis(pads[0], JOY_AXIS_TRIGGER_LEFT))
+		var zoom_in := maxf(0.0, Input.get_joy_axis(pads[0], JOY_AXIS_TRIGGER_RIGHT))
+		var zoom_input := zoom_out - zoom_in
+		if absf(zoom_input) > 0.1:
+			camera_size = clampf(camera_size * exp(zoom_input * 1.8 * dt), camera_zoom_min, camera_zoom_max)
 	camera.size = lerpf(camera.size,camera_size,1.0-exp(-15.0*dt))
 	var interpolated := previous_position.lerp(current_position,Engine.get_physics_interpolation_fraction())
 	camera_target = camera_target.lerp(interpolated,1.0-exp(-18.0*dt))
@@ -271,6 +278,7 @@ func spawn_actor(label: String, at: Vector3, brain: RefCounted) -> Actor:
 	var actor := Actor.new()
 	actor.name = label
 	actor.player_scale = player_scale
+	actor.voxel_height = cell_size * height_ratio
 	actor.player_collision_radius = player_collision_radius
 	actor.sprite_foot_padding = sprite_foot_padding
 	actor.walk_frames_per_meter = walk_frames_per_meter
