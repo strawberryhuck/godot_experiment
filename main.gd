@@ -20,7 +20,7 @@ const DIRS := [Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(-1,-1), Vecto
 @export_file("*.png") var map_path := "res://maps/world.png"
 @export_range(0.75, 2.5, 0.05) var camera_zoom := 1.5
 @export var follow_rate := 7.0
-const TILE := 32
+const TILE := 16
 const PALETTE := {"52785c":[0], "88aa79":[0,64], "d0c49a":[0,64,128], "b58b58":[0], "d9a76a":[64,128], "709c9b":[64], "ffffff":[0]}
 const COLORS := {0:Color("52785c"),64:Color("88aa79"),128:Color("d0c49a")}
 var cells: Dictionary = {}
@@ -45,16 +45,17 @@ func _ready() -> void:
 
 func load_test_world() -> void:
 	cells.clear()
-	map_size = Vector2i(24,16)
+	map_size = Vector2i(48,32)
 	spawn = Vector2(112,240)
-	for y in range(3,13):
-		for x in range(2,10):
-			cells[Vector2i(x,y)] = "52785c" if x < 6 else "88aa79"
-	for x in range(10,14):
-		cells[Vector2i(x,7)] = "b58b58"
-	for y in range(4,11):
-		for x in range(14,21):
-			cells[Vector2i(x,y)] = "88aa79" if x < 17 else "d0c49a"
+	for y in range(6,26):
+		for x in range(4,20):
+			cells[Vector2i(x,y)] = "52785c" if x < 12 else "88aa79"
+	for x in range(20,28):
+		cells[Vector2i(x,14)] = "b58b58"
+		cells[Vector2i(x,15)] = "b58b58"
+	for y in range(8,22):
+		for x in range(28,42):
+			cells[Vector2i(x,y)] = "88aa79" if x < 34 else "d0c49a"
 
 func heights_at(at: Vector2) -> Array:
 	var cell := Vector2i(floori(at.x/TILE),floori(at.y/TILE))
@@ -87,12 +88,12 @@ func load_world() -> void:
 				continue
 			cells[Vector2i(x,y)] = key
 			if key == "ffffff" and not found_spawn:
-				spawn = Vector2(x*TILE+16,y*TILE+16)
+				spawn = Vector2(x*TILE+TILE/2.0,y*TILE+TILE/2.0)
 				found_spawn = true
 	if not found_spawn:
 		for cell in cells:
 			if 0 in PALETTE[cells[cell]]:
-				spawn = Vector2(cell*TILE)+Vector2(16,16)
+				spawn = Vector2(cell*TILE)+Vector2(TILE/2.0,TILE/2.0)
 				break
 
 func support(at: Vector2, ceiling: float) -> float:
